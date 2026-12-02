@@ -165,11 +165,12 @@ def _is_missing_array(value) -> bool:
         value (object): Field value already normalised by InputReader.
 
     Returns:
-        bool: True for None, a floating-point NaN, or an empty list, tuple or
+        bool: True for None, pandas.NA, a floating-point NaN, or an empty list, tuple or
         NumPy array. An array containing NaN entries is not itself missing.
     """
     return (
             value is None
+            or value is pd.NA
             or (isinstance(value, (float, np.floating)) and np.isnan(value))
             or (isinstance(value, (list, tuple, np.ndarray)) and len(value) == 0)
     )

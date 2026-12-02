@@ -39,3 +39,4 @@ benchaux/
 
 # Currently local
 tests/test_input_reader/test_dr4_archive.py
+tests/test_xp_epoch_spectra/test_spectra/test_archive_nullable_arrays.py

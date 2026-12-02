@@ -4,8 +4,8 @@ FAQs
 How can I obtain the calibration library file required to work with epoch spectra?
 ----------------------------------------------------------------------------------
 
-The calibration library file is available on the `Gaia Cosmos website <https://www.cosmos.esa.int/web/gaia>`_, where
-it is listed as **Auxiliary file with PhotPipe calibrations**. A direct download link will be provided here once available.
+The calibration library file is available on the `Gaia Cosmos website <https://www.cosmos.esa.int/web/gaia/gaiaxpy>`_, where
+it is listed as **Auxiliary file with PhotPipe calibrations**. The size of this file is 2 GB.
 
 How can I ask a question or provide feedback?
 ---------------------------------------------

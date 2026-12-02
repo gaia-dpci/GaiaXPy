@@ -76,20 +76,23 @@ def _filter_record(path):
 
     Raises:
         ValueError: The filename does not follow
-            <system>.gaiaxpy_dr3_<version>.xml. Matching ignores case,
+            <system>.gaiaxpy_dr3_<version>.xml or
+            <system>.gaiaxpy_dr4_<version>.yaml/.yml. Matching ignores case,
             but system names and version labels retain their spelling.
     """
     path = Path(path)
     match = _FILTER_FILE_NAME_REGEX.fullmatch(path.name)
     if match is None:
         raise ValueError(
-            f'Unsupported additional-filter filename: {path}. Expected <system>.gaiaxpy_dr3_<version>.xml.')
+            f'Unsupported additional-filter filename: {path}. Expected '
+            '<system>.gaiaxpy_dr3_<version>.xml or <system>.gaiaxpy_dr4_<version>.yaml/.yml.')
     fields = match.groupdict()
     release = fields['release'].lower()
     extension = fields['format'].lower()
-    allowed_formats = {RELEASES.dr3: {'xml'}}
+    allowed_formats = {RELEASES.dr3: {'xml'}, RELEASES.dr4: {'yaml', 'yml'}}
     if extension not in allowed_formats.get(release, set()):
-        raise ValueError(f'Additional photometric systems must be DR3 XML filter files: {path}')
+        raise ValueError('Additional photometric systems must be DR3 XML filter files or '
+                         f'DR4 YAML filter files: {path}')
     return {'name': fields['name'], 'release': release, 'version': fields['version'],
             'filename': path.name, 'path': str(path.resolve())}
 
@@ -110,7 +113,7 @@ def __get_file_records_recursively(dir_path: str, show_warning: bool = False) ->
 
     Notes:
         Files outside the naming pattern are ignored. Files matching the pattern
-        must use DR3 XML; they are not silently skipped.
+        must use DR3 XML or DR4 YAML; they are not silently skipped.
     """
     if not isdir(dir_path):
         raise ValueError('Input path is not a valid directory.')

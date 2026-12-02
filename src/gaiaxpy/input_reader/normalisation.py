@@ -13,6 +13,13 @@ _CONTINUOUS_ARRAY_COLUMNS = {
     'bp_covariance_matrix', 'rp_covariance_matrix'
 }
 
+_EPOCH_ARRAY_COLUMNS = {
+    'bp_pseudo_wavelength', 'bp_flux', 'bp_flux_error', 'bp_masked_samples',
+    'rp_pseudo_wavelength', 'rp_flux', 'rp_flux_error', 'rp_masked_samples'
+}
+
+_SIMULATOR_ARRAY_COLUMNS = {'flux'}
+
 _CONTINUOUS_FUNCTIONS = {
     '_apply_colour_equation', '_apply_error_correction',
     '_calibrate', 'calibrate', '_convert', 'convert', '_generate', 'generate',
@@ -27,10 +34,14 @@ def get_array_columns(function) -> set[str]:
         function (str or callable): GaiaXPy operation.
 
     Returns:
-        set[str]: The configured continuous array columns,
+        set[str]: The configured continuous, epoch or simulator array columns,
         or an empty set for an operation without a configured group.
     """
     function_name = get_function_name(function)
+    if function_name in {'simulate', '_simulate'}:
+        return _SIMULATOR_ARRAY_COLUMNS
+    if function_name == 'load_epoch_spectra':
+        return _EPOCH_ARRAY_COLUMNS
     if function_name in _CONTINUOUS_FUNCTIONS:
         return _CONTINUOUS_ARRAY_COLUMNS
     return set()

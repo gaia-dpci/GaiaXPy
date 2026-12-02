@@ -43,7 +43,8 @@ def test_dataframe_requires_errors_even_without_coefficient_columns():
         DataFrameReader.get_required_columns(pd.DataFrame(columns=['source_id']), ['source_id'], True)
 
 
-@pytest.mark.parametrize('name', ['_apply_colour_equation', '_apply_error_correction',
+@pytest.mark.parametrize('name', ['simulate', '_simulate', 'load_epoch_spectra',
+                                  '_apply_colour_equation', '_apply_error_correction',
                                   'apply_colour_equation', 'apply_error_correction'])
 def test_non_coefficient_products_do_not_require_coefficient_errors(name):
     assert not definitions.requires_coefficient_errors(name)

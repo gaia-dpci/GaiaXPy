@@ -1,32 +1,32 @@
 import copy
+import json
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 from astropy.io.votable import parse_single_table
 from astropy.table import Table
 from fastavro import reader
 
 from gaiaxpy import generate, PhotometricSystem
-from gaiaxpy.core.custom_errors import InvalidReleaseError
 from gaiaxpy.core.generic_variables import VALID_EXTENSIONS, RELEASES
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.output import read_output_metadata
 from gaiaxpy.output.photometry_data import PhotometryData
-from tests.files.continuous import dr3_mean_spectra_csv_file
+from tests.files.continuous import dr3_mean_spectra_csv_file, dr4_mean_spectra_parquet_file
 
 
 def input_photometry(release):
-    if release == RELEASES.dr3:
-        frame = (pd.read_csv(dr3_mean_spectra_csv_file, **CSV_FLOAT_PRECISION_KWARGS)).iloc[:2].copy()
-        systems = ([PhotometricSystem.DR3_SDSS_Std, PhotometricSystem.DR3_JKC_Std])
-        return frame, systems
-    else:
-        raise InvalidReleaseError(release)
+    frame = (pd.read_csv(dr3_mean_spectra_csv_file, **CSV_FLOAT_PRECISION_KWARGS) if release == RELEASES.dr3 else
+             pd.read_parquet(dr4_mean_spectra_parquet_file)).iloc[:2].copy()
+    systems = ([PhotometricSystem.DR3_SDSS_Std, PhotometricSystem.DR3_JKC_Std] if release == RELEASES.dr3 else
+               [PhotometricSystem.DR4_SDSS_Std, PhotometricSystem.DR4_DES_Std])
+    return frame, systems
 
 
 @pytest.fixture(params=RELEASES)
-def photometry(request):
+def photometry(request, anonymised_dr4_solution_id):
     frame, systems = input_photometry(request.param)
     output = generate(frame, systems, error_correction=True, save_file=False)
     output.attrs['gaiaxpy_metadata']['configuration_files'][0]['metadata']['description'] += (
@@ -41,6 +41,8 @@ def read_values(path, extension):
         return Table.read(path, format='ascii.ecsv' if extension == 'ecsv' else 'fits').to_pandas()
     if extension == 'xml':
         return parse_single_table(path).to_table(use_names_over_ids=True).to_pandas()
+    if extension == 'parquet':
+        return pd.read_parquet(path)
     with path.open('rb') as stream:
         return pd.DataFrame(list(reader(stream)))
 
@@ -71,6 +73,10 @@ def test_photometry_metadata_and_values_survive_saving(tmp_path, photometry, ext
     assert_values_equal(read_values(path, extension), photometry, extension)
     metadata['configuration_files'][0]['metadata']['version'] = 'edited'
     assert read_output_metadata(path) == original['gaiaxpy_metadata']
+    if extension == 'parquet':
+        schema = pq.read_schema(path).metadata
+        assert b'gaiaxpy_metadata' in schema
+        assert 'gaiaxpy_metadata' not in json.loads(schema[b'pandas']).get('attributes', {})
 
 
 @pytest.mark.parametrize('extension', VALID_EXTENSIONS)
@@ -92,7 +98,7 @@ def test_invalid_metadata_fails_before_output_is_created(tmp_path, photometry, e
 
 @pytest.mark.parametrize('release', RELEASES)
 @pytest.mark.parametrize('extension', VALID_EXTENSIONS)
-def test_generate_saves_the_returned_metadata(tmp_path, release, extension):
+def test_generate_saves_the_returned_metadata(tmp_path, anonymised_dr4_solution_id, release, extension):
     frame, systems = input_photometry(release)
     output = generate(frame, systems, error_correction=True, output_path=tmp_path,
                       output_file='generated', output_format=extension)

@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Union
 
 from gaiaxpy.core.generic_functions import array_to_symmetric_matrix, str_to_array, get_file_extension
+from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from .cast import _cast
 from ..core.generic_variables import VALID_EXTENSIONS
-from ..core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from ..input_reader.required_columns import get_present_optional_columns
 
 
@@ -53,7 +53,7 @@ class GenericParser:
 
         Args:
             extension (str): Lowercase extension without a dot, such as ``'csv'``
-                or ``'xml'``. ECSV uses a separate reader to read its header.
+                or ``'parquet'``. ECSV uses a separate reader to read its header.
 
         Returns:
             callable: Bound reader method for the requested format. A recognised
@@ -70,6 +70,8 @@ class GenericParser:
             return self._parse_ecsv
         elif extension == 'fits':
             return self._parse_fits
+        elif extension == 'parquet':
+            return self._parse_parquet
         elif extension == 'xml':
             return self._parse_xml
         else:
@@ -80,7 +82,7 @@ class GenericParser:
 
         Args:
             file_path (str or pathlib.Path): Input filename. Gzip-compressed CSV,
-                ECSV, FITS and XML files are supported using compound
+                ECSV, FITS, Parquet and XML files are supported using compound
                 extensions such as ``.csv.gz``.
             disable_info (bool): If True, suppress the reading-status messages.
                 Defaults to False.
@@ -205,7 +207,7 @@ class GenericParser:
             if hasattr(csv_file, 'seek'):
                 csv_file.seek(0)
             _usecols = self._columns_to_read(_usecols, available)
-        df = pd_read_csv(csv_file, comment='#', usecols=_usecols, **CSV_FLOAT_PRECISION_KWARGS)
+        df = pd_read_csv(csv_file, comment='#', **CSV_FLOAT_PRECISION_KWARGS, usecols=_usecols)
         return self._convert_array_and_matrix_columns(df, _array_columns, _matrix_columns)
 
     def _parse_ecsv(self, ecsv_file, _array_columns=None, _matrix_columns=None, _usecols=None):
@@ -300,6 +302,36 @@ class GenericParser:
                 df[values_column] = [array_to_symmetric_matrix(array, size) for array, size in zip(df[values_column],
                                                                                                    df[size_column])]
         return df
+
+    def _parse_parquet(self, parquet_file, _array_columns=None, _matrix_columns=None, _usecols=None):
+        """Read selected Parquet columns and convert array and matrix fields.
+
+        Args:
+            parquet_file (str, pathlib.Path or file-like): Input filename or readable
+                stream supported by the format reader.
+            _array_columns (list[str] or None): Columns to convert from stored text or lists to NumPy arrays.
+                Defaults to None.
+            _matrix_columns (list[tuple[str, str]] or None): Pairs of
+                ``(size_column, values_column)`` names. The first column gives each
+                matrix dimension; the second holds its packed values and is
+                replaced by a symmetric NumPy matrix. Defaults to None.
+            _usecols (list[str] or None): Columns to read, with available optional
+                columns added. None reads all columns. Defaults to None.
+
+        Returns:
+            pandas.DataFrame: Selected table data with the requested conversions.
+
+        Notes:
+            Uses the pyarrow engine. If a column selection and optional columns
+            are provided, the file schema is checked before selecting columns.
+        """
+        from pandas import read_parquet
+
+        if _usecols and self.optional_columns:
+            from pyarrow.parquet import ParquetFile
+            _usecols = self._columns_to_read(_usecols, ParquetFile(parquet_file).schema_arrow.names)
+        df = read_parquet(parquet_file, columns=_usecols, engine='pyarrow')
+        return self._convert_array_and_matrix_columns(df, _array_columns, _matrix_columns)
 
     def _parse_xml(self, xml_file, _array_columns=None, _matrix_columns=None, _usecols=None):
         """Read an XML/VOTable table and expand selected packed matrix columns.

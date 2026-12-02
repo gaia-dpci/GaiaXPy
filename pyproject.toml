@@ -11,8 +11,8 @@ requires-python = '>=3.11'
 license = 'BSD-3-Clause'
 license-files = ['LICENSE']
 authors = [
-    { name = 'Francesca De Angeli', email = 'fda@ast.cam.ac.uk' },
     { name = 'Daniela Ruz-Mieres', email = 'dr540@ast.cam.ac.uk' },
+    { name = 'Francesca De Angeli', email = 'fda@ast.cam.ac.uk' },
     { name = 'Paolo Montegriffo', email = 'paolo.montegriffo@inaf.it' },
     { name = 'Rene Andrae', email = 'andrae@mpia.de'},
     { name = 'Michele Bellazzini', email = 'michele.bellazzini@inaf.it' },
@@ -30,12 +30,14 @@ dependencies = [
     'astropy>=5.3.3,!=7.0.0,!=7.0.1',
     'astroquery',
     'fastavro',
+    'h5py',
     'hdfs',
     'joblib',
     'matplotlib',
     'numpy',
     'packaging',
     'pandas>=1.5.0',
+    'pyarrow',
     'scipy>=1.10',
     'tqdm>=4.66.3'
 ]
@@ -60,6 +62,7 @@ testpaths = ['tests']
 markers = [
     "archive: marks archive tests (deselect with '-m \"not archive\"')",
     "plotter: marks plotter tests (deselect with '-m \"not plotter\"')",
+    "epoch: marks epoch tests that require large files (deselect with '-m \"not epoch\"')",
     "long: marks slow tests (deselect with '-m \"not long\"')"
 ]
 

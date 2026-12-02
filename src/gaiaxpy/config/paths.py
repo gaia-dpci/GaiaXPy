@@ -12,6 +12,9 @@ Attributes:
         with :func:`yaml.safe_load` when this module is imported.
     hermite_bases_file (pathlib.Path): Absolute path to the DR3 converter basis file,
         selected by the ``converter.dr3`` configuration entry.
+    bspline_bases_file (pathlib.Path): Absolute path to the DR4 converter basis file,
+        selected by the ``converter.dr4`` configuration entry. This file is
+        also used when evaluating epoch-spectra design matrices.
     colour_equation_dir (pathlib.Path): Absolute directory containing the DR3 photometric
         colour-equation files, selected by the ``colour_equation.dr3``
         configuration entry. Colour equations apply to DR3 only.
@@ -45,5 +48,7 @@ with open(config_yaml_file) as f:
 
 __converter_dr3_dict = configparser.get('converter')[RELEASES.dr3]
 hermite_bases_file = config_path / __converter_dr3_dict['path'] / __converter_dr3_dict['file']
+__converter_dr4_dict = configparser.get('converter')[RELEASES.dr4]
+bspline_bases_file = config_path / __converter_dr4_dict['path'] / __converter_dr4_dict['file']
 
 colour_equation_dir = config_path / configparser['colour_equation'][RELEASES.dr3]['path']

@@ -33,7 +33,7 @@ def test_release_detected_from_solution_id_before_n_parameters():
     assert get_release_from_data(data, convert) == RELEASES.dr3
 
 
-@pytest.mark.parametrize('release', [RELEASES.dr3])
+@pytest.mark.parametrize('release', [RELEASES.dr3, RELEASES.dr4])
 def test_release_detected_from_known_solution_id(release):
     data = _release_data(solution_id=release_solution_id[release][0])
 
@@ -43,17 +43,30 @@ def test_release_detected_from_known_solution_id(release):
 def test_solution_id_alias_is_supported():
     data = pd.DataFrame({
         'source_id': [1],
-        'solutionId': [release_solution_id[RELEASES.dr3][0]],
+        'solutionId': [release_solution_id[RELEASES.dr4][0]],
     })
 
-    assert get_release_from_data(data, convert) == RELEASES.dr3
+    assert get_release_from_data(data, convert) == RELEASES.dr4
+
+
+def test_solution_ids_from_different_releases_raise():
+    data = pd.DataFrame({
+        'source_id': [1, 2],
+        'solution_id': [
+            release_solution_id[RELEASES.dr3][0],
+            release_solution_id[RELEASES.dr4][0],
+        ],
+    })
+
+    with pytest.raises(ValueError, match='solution IDs from different data releases'):
+        get_release_from_data(data, convert)
 
 
 def test_both_solution_id_column_names_raise():
     data = pd.DataFrame({
         'source_id': [1],
-        'solution_id': [release_solution_id[RELEASES.dr3][0]],
-        'solutionId': [release_solution_id[RELEASES.dr3][0]]
+        'solution_id': [release_solution_id[RELEASES.dr4][0]],
+        'solutionId': [release_solution_id[RELEASES.dr4][0]]
     })
 
     with pytest.raises(ValueError, match="only one of 'solution_id' or 'solutionId'"):
@@ -61,28 +74,49 @@ def test_both_solution_id_column_names_raise():
 
 
 def test_unknown_solution_id_raises_even_when_n_parameters_identify_release():
-    data = _release_data(solution_id='unknown', bp_n_parameters=55, rp_n_parameters=55)
+    data = _release_data(solution_id='unknown', bp_n_parameters=51, rp_n_parameters=55)
 
     with pytest.raises(ValueError, match='do not correspond to a known data release'):
         get_release_from_data(data, convert)
 
 
 def test_explicit_release_does_not_override_unknown_solution_id():
-    data = _release_data(solution_id='unknown', bp_n_parameters=55, rp_n_parameters=55)
-    reader = InputReader(data, convert, truncation=False, release=RELEASES.dr3)
+    data = _release_data(solution_id='unknown', bp_n_parameters=51, rp_n_parameters=55)
+    reader = InputReader(data, convert, truncation=False, input_correction=False, release=RELEASES.dr4)
 
     with pytest.raises(ValueError, match='do not correspond to a known data release'):
         reader.check_releases_match(data)
 
 
-@pytest.mark.parametrize(('bp_n_parameters', 'rp_n_parameters', 'expected'), [(55, 55, RELEASES.dr3)])
+@pytest.mark.parametrize(('bp_n_parameters', 'rp_n_parameters', 'expected'), [(55, 55, RELEASES.dr3),
+                                                                              (51, 55, RELEASES.dr4)])
 def test_release_detected_from_n_parameters(bp_n_parameters, rp_n_parameters, expected):
     data = _release_data(bp_n_parameters=bp_n_parameters, rp_n_parameters=rp_n_parameters)
 
     assert get_release_from_data(data, convert) == expected
 
 
-@pytest.mark.parametrize('release', [RELEASES.dr3])
+def test_release_detected_from_n_parameters_with_missing_values():
+    data = pd.DataFrame({
+        'source_id': [1, 2, 3, 4],
+        'bp_n_parameters': [51, np.nan, 51, 51],
+        'rp_n_parameters': [55, 55, np.nan, 55]
+    })
+
+    assert get_release_from_data(data, convert) == RELEASES.dr4
+
+
+def test_missing_bp_for_all_sources_is_ambiguous():
+    data = pd.DataFrame({
+        'source_id': [1, 2],
+        'bp_n_parameters': [np.nan, np.nan],
+        'rp_n_parameters': [55, 55]
+    })
+
+    assert get_release_from_data(data, convert) is None
+
+
+@pytest.mark.parametrize('release', [RELEASES.dr3, RELEASES.dr4])
 def test_explicit_release_resolves_missing_bp_ambiguity(mocker, release):
     parsed = pd.DataFrame({
         'source_id': [1, 2],
@@ -92,12 +126,27 @@ def test_explicit_release_resolves_missing_bp_ambiguity(mocker, release):
     mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
     mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
 
-    _, _, detected_release = InputReader(parsed, _release_test_function, truncation=False, release=release).read()
+    _, _, detected_release = InputReader(
+        parsed, _release_test_function, truncation=False, input_correction=False, release=release
+    ).read()
 
     assert detected_release == release
 
 
-@pytest.mark.parametrize('release', [None, RELEASES.dr3])
+def test_missing_bp_ambiguity_without_explicit_release_raises(mocker):
+    parsed = pd.DataFrame({
+        'source_id': [1, 2],
+        'bp_n_parameters': [np.nan, np.nan],
+        'rp_n_parameters': [55, 55]
+    })
+    mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
+    mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
+
+    with pytest.raises(ValueError, match='release could not be determined'):
+        InputReader(parsed, _release_test_function, truncation=False, input_correction=False).read()
+
+
+@pytest.mark.parametrize('release', [None, RELEASES.dr3, RELEASES.dr4])
 def test_invalid_n_parameters_raise_regardless_of_explicit_release(mocker, release):
     parsed = pd.DataFrame({
         'source_id': [1],
@@ -108,7 +157,7 @@ def test_invalid_n_parameters_raise_regardless_of_explicit_release(mocker, relea
     mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
 
     with pytest.raises(ValueError, match='bp_n_parameters values.*do not correspond to a known data release'):
-        InputReader(parsed, _release_test_function, truncation=False, release=release).read()
+        InputReader(parsed, _release_test_function, truncation=False, input_correction=False, release=release).read()
 
 
 def test_conflicting_n_parameters_raise():
@@ -130,9 +179,11 @@ def test_release_detection_returns_none_when_release_columns_are_absent():
     assert get_release_from_data(pd.DataFrame({'source_id': [1]}), convert) is None
 
 
-@pytest.mark.parametrize('release', [None, RELEASES.dr3])
-def test_archive_input_defaults_to_dr3(release):
-    assert InputReader._require_archive_release(release) == RELEASES.dr3
+@pytest.mark.parametrize('content', [[1], (1,), 'SELECT source_id FROM gaiadr3.gaia_source', ],
+                         ids=['list', 'tuple', 'query'])
+def test_archive_input_requires_explicit_release(content):
+    with pytest.raises(ValueError, match="'release' parameter must be specified"):
+        InputReader(content, convert, truncation=False, input_correction=False).read()
 
 
 def test_explicit_release_is_used_when_dataframe_does_not_identify_release(mocker):
@@ -140,19 +191,36 @@ def test_explicit_release_is_used_when_dataframe_does_not_identify_release(mocke
     mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
     mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
 
-    _, _, release = InputReader(parsed, _release_test_function, truncation=False, release=RELEASES.dr3).read()
+    _, _, release = InputReader(parsed, _release_test_function, truncation=False, input_correction=False,
+                                release=RELEASES.dr4).read()
 
-    assert release == RELEASES.dr3
+    assert release == RELEASES.dr4
 
 
-def test_missing_release_defaults_to_dr3_when_dataframe_does_not_identify_release(mocker):
+def test_missing_release_raises_when_dataframe_does_not_identify_release(mocker):
     parsed = pd.DataFrame({'source_id': [1]})
     mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
     mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
 
-    _, _, release = InputReader(parsed, _release_test_function, truncation=False).read()
+    with pytest.raises(ValueError, match='release could not be determined'):
+        InputReader(parsed, _release_test_function, truncation=False, input_correction=False).read()
 
-    assert release == RELEASES.dr3
+
+def test_explicit_release_must_match_detected_release(mocker):
+    parsed = _release_data(solution_id=release_solution_id[RELEASES.dr3][0])
+    mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
+    mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
+
+    with pytest.raises(ValueError, match="selected release is 'dr4'.*identified as 'dr3'"):
+        InputReader(parsed, _release_test_function, truncation=False, input_correction=False,
+                    release=RELEASES.dr4).read()
+
+
+def test_release_redundant_function_preserves_explicit_release():
+    data = pd.DataFrame({'source_id': [1]})
+    reader = InputReader(data, 'simulate', truncation=False, input_correction=False, release=RELEASES.dr4)
+
+    assert reader.check_releases_match(data) == RELEASES.dr4
 
 
 def test_matching_explicit_and_detected_release_is_accepted(mocker):
@@ -160,6 +228,17 @@ def test_matching_explicit_and_detected_release_is_accepted(mocker):
     mocker.patch('gaiaxpy.input_reader.dataframe_reader.requires_coefficient_errors', return_value=False)
     mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
 
-    _, _, release = InputReader(parsed, _release_test_function, truncation=False, release=RELEASES.dr3).read()
+    _, _, release = InputReader(parsed, _release_test_function, truncation=False, input_correction=False,
+                                release=RELEASES.dr3).read()
 
     assert release == RELEASES.dr3
+
+
+def test_release_redundant_function_preserves_selected_release(mocker):
+    parsed = pd.DataFrame({'source_id': [1]})
+    mocker.patch('gaiaxpy.input_reader.input_reader.DataFrameReader.read', return_value=(parsed, 'csv'))
+
+    _, _, release = InputReader(parsed, 'simulate', truncation=False, input_correction=False,
+                                release=RELEASES.dr4).read()
+
+    assert release == RELEASES.dr4

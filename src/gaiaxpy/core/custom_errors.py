@@ -16,14 +16,20 @@ class NoBandsAvailableError(Exception):
 
 class InvalidReleaseError(Exception):
     def __init__(self, release):
-        self.message = (f"String '{release}' is not a valid release. Release must be 'dr3'. Please "
+        self.message = (f"String '{release}' is not a valid release. Release must be either 'dr3' or 'dr4'. Please "
                         "provide a valid release via the 'release' parameter.")
+        super().__init__(self.message)
+
+
+class ReleaseNotAvailableError(Exception):
+    def __init__(self, release):
+        self.message = f"Release {release} was requested but at the moment this release is not available from the Archive."
         super().__init__(self.message)
 
 
 class ArchiveAuthenticationError(Exception):
     def __init__(self, release, reason=None, *, include_guidance=True):
-        explanation = f'Login to the Gaia {release.upper()} Archive is required for this request.'
+        explanation = f'Unable to sign in to the Gaia {release.upper()} Archive.'
         if not include_guidance:
             self.message = reason or explanation
             super().__init__(self.message)

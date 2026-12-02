@@ -1,6 +1,6 @@
 from gaiaxpy.core.config import load_xpmerge_from_file, load_xpsampling_from_file
 from gaiaxpy.core.config_dispatcher import CalibratorDispatcher
-from gaiaxpy.core.generic_variables import RELEASES, INV_BASIS_TYPES
+from gaiaxpy.core.generic_variables import INV_BASIS_TYPES, RELEASES
 from gaiaxpy.core.satellite import BANDS
 from gaiaxpy.file_parser.parse_internal_continuous import InternalContinuousParser
 from gaiaxpy.spectrum.absolute_sampled_spectrum import AbsoluteSampledSpectrum

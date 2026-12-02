@@ -9,9 +9,10 @@ import pytest
 from astropy.table import Table
 from astroquery import log
 
-from gaiaxpy import calibrate
+from gaiaxpy import calibrate, convert
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.input_reader.archive_output import archive_output, import_gaia_class
+from gaiaxpy.input_reader.archive_reader import ArchiveReader
 from tests.files.continuous import dr3_mean_spectra_csv_file
 
 
@@ -145,3 +146,17 @@ def test_public_archive_call_controls_announcements_and_logs(mocker, capsys, qui
     assert ('Retrieving query results' in messages) == (query_input and not quiet)
     if quiet:
         assert printed.out == ''
+
+
+def test_quiet_login_does_not_hide_interactive_password_request(mocker, capsys):
+    mocker.patch('gaiaxpy.input_reader.authentication._can_prompt', return_value=True)
+    prompt = mocker.patch('gaiaxpy.input_reader.authentication.getpass.getpass', return_value='secret')
+    client = SimpleNamespace(_TapPlus__isLoggedIn=True,
+                             _GaiaClass__gaiadata=SimpleNamespace(_TapPlus__isLoggedIn=True))
+    client.login = lambda **kwargs: log.info('Login progress')
+    reader = ArchiveReader(convert, False, 'user', None, release=RELEASES.dr4, disable_info=True)
+    with log.log_to_list() as records:
+        reader._login(client)
+    prompt.assert_called_once_with('Cosmos password: ')
+    assert 'Please enter your Cosmos password' in capsys.readouterr().out
+    assert not records

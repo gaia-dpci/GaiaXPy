@@ -5,7 +5,6 @@ Release notes
 
 Version 2.2.0
 -------------
-
 Released on 2026/11/19.
 
 **Breaking changes**
@@ -53,7 +52,6 @@ Released on 2026/11/19.
 
 Version 2.1.5
 -------------
-
 Released on 2026/10/15.
 
 * Added a fix for GACS 3.15: `PR #152 <https://github.com/gaia-dpci/GaiaXPy/pull/152>`_
@@ -61,7 +59,6 @@ Released on 2026/10/15.
 
 Version 2.1.4
 -------------
-
 Released on 2025/12/15.
 
 * Exposed the truncation parameter in the generator: `PR #145 <https://github.com/gaia-dpci/GaiaXPy/pull/145>`_
@@ -69,7 +66,6 @@ Released on 2025/12/15.
 
 Version 2.1.3
 -------------
-
 Released on 2025/12/10.
 
 * Added basis truncation to the synthetic photometry generator: `PR #110 <https://github.com/gaia-dpci/GaiaXPy/pull/110>`_
@@ -79,7 +75,6 @@ Released on 2025/12/10.
 
 Version 2.1.2
 -------------
-
 Released on 2024/06/12.
 
 * Fixed issue with loading a nested directory with additional systems: `issue #100 <https://github.com/gaia-dpci/GaiaXPy/issues/100>`_

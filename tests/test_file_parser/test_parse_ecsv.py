@@ -8,14 +8,17 @@ import pandas as pd
 import pytest
 from astropy.table import MaskedColumn, Table
 
+from gaiaxpy import calibrate, convert
 from gaiaxpy.core.custom_errors import SelectorNotImplementedError
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
+from gaiaxpy.file_parser.parse_epoch_spectra import EpochSpectrumParser
+from gaiaxpy.file_parser.parse_external import ExternalParser
 from gaiaxpy.file_parser.parse_generic import GenericParser
 from gaiaxpy.file_parser.parse_internal_continuous import InternalContinuousParser
 from gaiaxpy.file_parser.parse_inverse import InverseBasesParser
 from gaiaxpy.input_reader.required_columns import CORR_INPUT_COLUMNS, MANDATORY_INPUT_COLS
 from gaiaxpy.output.photometry_data import PhotometryData
-from tests.files.continuous import dr3_mean_spectra_ecsv_file
+from tests.files.continuous import dr3_mean_spectra_ecsv_file, dr3_with_missing_bp_csv_file
 
 
 @pytest.fixture
@@ -123,7 +126,23 @@ null,null,"null",True
     assert frame['flag'].iloc[1] is True
 
 
-@pytest.mark.parametrize('parser,column', [(InverseBasesParser, 'inverseBasesCoefficients')])
+def test_masked_array_elements_do_not_turn_into_fill_values(tmp_path):
+    table = Table()
+    table['source_id'] = [1, 2]
+    table['flux'] = MaskedColumn([[1., 20.], [30., 40.]], mask=[[False, True], [True, True]])
+    table['ids'] = MaskedColumn([[9007199123456789, 1], [2, 3]], mask=[[False, True], [False, False]])
+    path = tmp_path / 'masked.ecsv'
+    table.write(path, format='ascii.ecsv')
+    frame, _ = ExternalParser().parse_file(path, disable_info=True)
+    np.testing.assert_allclose(frame['flux'].iloc[0], [1., np.nan], equal_nan=True)
+    assert pd.isna(frame['flux'].iloc[1])
+    assert frame['ids'].iloc[0][0] == 9007199123456789
+    assert pd.isna(frame['ids'].iloc[0][1])
+
+
+@pytest.mark.parametrize('parser,column', [(ExternalParser, 'flux'),
+                                           (EpochSpectrumParser, 'bp_flux'),
+                                           (InverseBasesParser, 'inverseBasesCoefficients')])
 @pytest.mark.parametrize('declared_arrays', [False, True], ids=['string-array', 'native-array'])
 def test_subclasses_keep_their_array_defaults(parser, column, declared_arrays, tmp_path):
     table = Table({'source_id': [1], column: [[1., 2.]] if declared_arrays else ['[1,2]']})
@@ -187,6 +206,22 @@ def test_metadata_copies_are_independent(example):
     first.attrs['ecsv_metadata']['columns']['signal']['meta']['ucd'] = 'changed'
     assert second.attrs == before
     assert table.meta['nested']['versions'] == ['1', '2']
+
+
+@pytest.mark.parametrize('function', [convert, calibrate])
+def test_gaiaxpy_sampled_outputs_can_be_read_as_ecsv(function, tmp_path):
+    sampling = np.linspace(1, 40, 5) if function is convert else np.linspace(400, 800, 5)
+    original, _ = function(dr3_with_missing_bp_csv_file, sampling=sampling, output_path=tmp_path, output_file='sampled',
+                           output_format='ecsv', disable_info=True, input_correction=False)
+    frame, _ = ExternalParser().parse_file(tmp_path / 'sampled.ecsv', disable_info=True)
+    assert frame['source_id'].tolist() == original['source_id'].tolist()
+    for column in ('flux', 'flux_error'):
+        for actual, expected in zip(frame[column], original[column], strict=True):
+            if expected is None or np.isscalar(expected) and pd.isna(expected):
+                assert pd.isna(actual)
+            else:
+                np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=0, equal_nan=True)
+    assert 'gaiaxpy_metadata' in frame.attrs['ecsv_metadata']['meta']
 
 
 def test_gaiaxpy_photometry_outputs_can_be_read_as_ecsv(tmp_path):

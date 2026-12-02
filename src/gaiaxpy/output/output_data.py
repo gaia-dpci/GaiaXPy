@@ -65,7 +65,7 @@ class OutputData:
             output_path (str or pathlib.Path): Destination directory. Concrete
                 writers create it, including missing parent directories.
             output_file (str): Filename stem, without the format extension.
-            output_format (str or None): Avro, CSV, ECSV, FITS or XML/VOTable.
+            output_format (str or None): Avro, CSV, ECSV, FITS, Parquet or XML/VOTable.
                 Case and an initial dot are accepted. If omitted or empty, use
                 extension to select the format. Avro support is intended for internal
                 use only.
@@ -110,6 +110,7 @@ class OutputData:
             'csv': self._save_csv,
             'ecsv': self._save_ecsv,
             'fits': self._save_fits,
+            'parquet': self._save_parquet,
             'xml': self._save_xml
         }
 
@@ -198,6 +199,18 @@ class OutputData:
 
         Raises:
             NotImplementedError: The base class has no FITS writer.
+        """
+        raise NotImplementedError()
+
+    def _save_parquet(self, output_path, output_file):
+        """Write Parquet output in a subclass.
+
+        Args:
+            output_path (str or pathlib.Path): Destination directory.
+            output_file (str): Filename stem without the format extension.
+
+        Raises:
+            NotImplementedError: The base class has no Parquet writer.
         """
         raise NotImplementedError()
 

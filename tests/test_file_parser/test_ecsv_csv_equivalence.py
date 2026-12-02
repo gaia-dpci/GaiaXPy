@@ -6,8 +6,13 @@ from io import StringIO
 import numpy as np
 import pandas as pd
 import pytest
+from astropy.table import Table
 
+from gaiaxpy import PhotometricSystem, calibrate, convert, generate
+from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.file_parser.parse_generic import GenericParser
+from gaiaxpy.input_reader.input_reader import InputReader
+from tests.files.continuous import dr3_with_missing_bp_ecsv_file, dr4_mean_spectra_parquet_file
 from tests.utils.utils import assert_dfs_equal
 
 
@@ -81,6 +86,64 @@ def test_identical_numeric_text_matches_csv(tmp_path, compressed, float_type, ar
     assert declarations['correlation']['subtype'] == f'{float_type}[3]'
     assert ecsv_path.read_bytes() == before
     assert set(tmp_path.iterdir()) == {csv_path, ecsv_path}
+
+
+@pytest.fixture(params=list(RELEASES))
+def continuous_pair(request, tmp_path, anonymised_dr4_solution_id):
+    """Use one numerical payload for both formats, including missing bands."""
+    release = request.param
+    if release == RELEASES.dr3:
+        text = dr3_with_missing_bp_ecsv_file.read_text()
+    else:
+        # This fixture has float32 scalar statistics and string-valued arrays.
+        data = pd.read_parquet(dr4_mean_spectra_parquet_file, engine='pyarrow')
+        table = Table.from_pandas(data)
+        # Keep text arrays as ordinary ECSV strings, without JSON encoding
+        # the strings themselves, so removing the header produces plain CSV.
+        for column in data.columns:
+            if pd.api.types.is_string_dtype(data[column].dtype):
+                table[column] = np.asarray(data[column].fillna(''), dtype=str)
+        stream = StringIO()
+        table.write(stream, format='ascii.ecsv', delimiter=',')
+        text = stream.getvalue()
+    body = ''.join(line for line in text.splitlines(keepends=True) if not line.startswith('#'))
+    return release, text, body
+
+
+@pytest.mark.parametrize('compressed', [False, True], ids=['plain', 'gzip'])
+def test_normalised_coefficients_and_covariances_match_csv(continuous_pair, tmp_path, compressed):
+    release, text, body = continuous_pair
+    csv_path = _write_input(tmp_path / 'spectra.csv', body, compressed)
+    ecsv_path = _write_input(tmp_path / 'spectra.ecsv', text, compressed)
+    options = {'truncation': False, 'release': release, 'disable_info': True, 'input_correction': False}
+    expected, _, _ = InputReader(csv_path, convert, **options).read()
+    actual, _, _ = InputReader(ecsv_path, convert, **options).read()
+    # CSV retains file column order; ECSV follows the requested order.
+    _assert_identical_numbers(actual.sort_index(axis=1), expected.sort_index(axis=1))
+
+
+@pytest.mark.parametrize('compressed', [False, True], ids=['plain', 'gzip'])
+@pytest.mark.parametrize('function', [calibrate, convert, generate])
+def test_public_results_match_csv(continuous_pair, tmp_path, compressed, function):
+    release, text, body = continuous_pair
+    csv_path = _write_input(tmp_path / 'spectra.csv', body, compressed)
+    ecsv_path = _write_input(tmp_path / 'spectra.ecsv', text, compressed)
+    options = {'release': release, 'save_file': False, 'disable_info': True, 'input_correction': False}
+    if function is generate:
+        options['photometric_system'] = ([PhotometricSystem.DR3_SDSS, PhotometricSystem.DR3_PanSTARRS1_Std]
+                                         if release == RELEASES.dr3 else
+                                         [PhotometricSystem.DR4_JKC, PhotometricSystem.DR4_DES_Std])
+        expected = function(csv_path, **options)
+        actual = function(ecsv_path, **options)
+    else:
+        options['sampling'] = np.linspace(400, 800, 5) if function is calibrate else np.linspace(1, 40, 5)
+        options['with_correlation'] = True
+        expected, expected_sampling = function(csv_path, **options)
+        actual, actual_sampling = function(ecsv_path, **options)
+        np.testing.assert_array_equal(actual_sampling, expected_sampling)
+    # Equal input text should produce equal results, including errors and
+    # correlations. A float32-sized tolerance would hide the regression.
+    _assert_identical_numbers(actual, expected)
 
 
 @pytest.mark.parametrize('identifier', [2 ** 53 + 1, 2 ** 63 - 1])

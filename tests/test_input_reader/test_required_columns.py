@@ -13,7 +13,8 @@ __BASE_COLUMNS = set(
 
 
 def test_read_corr_df():
-    input_df, _, _ = InputReader(dr3_with_missing_bp_csv_file, generate, truncation=False, release=RELEASES.dr3).read()
+    input_df, _, _ = InputReader(dr3_with_missing_bp_csv_file, generate, truncation=False, input_correction=False,
+                                 release=RELEASES.dr3).read()
     assert_input_can_be_read(input_df, CORR_INPUT_COLUMNS)
     # This should NOT work
     input_df = input_df.drop(columns=['bp_coefficient_errors'])
@@ -22,7 +23,8 @@ def test_read_corr_df():
 
 
 def test_read_cov_df():
-    input_df, _, _ = InputReader(dr3_mean_spectra_avro_file, generate, truncation=False, release=RELEASES.dr3).read()
+    input_df, _, _ = InputReader(dr3_mean_spectra_avro_file, generate, truncation=False, input_correction=False,
+                                 release=RELEASES.dr3).read()
     assert_input_can_be_read(input_df, COV_INPUT_COLUMNS)
     # This should NOT work
     input_df = input_df.drop(columns=['bp_coefficient_covariances'])

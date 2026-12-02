@@ -54,7 +54,8 @@ def test_create_spectrum(file, sampling):
     spectrum = dict()
     truncation = True
     instance = XpSampledSpectrum
-    parsed_input, _, _ = InputReader(file, convert, truncation=truncation, release=RELEASES.dr3).read()
+    parsed_input, _, _ = InputReader(file, convert, truncation=truncation, input_correction=True,
+                                     release=RELEASES.dr3).read()
     design_matrices = get_transposed_design_matrices(sampling, optimised_bases_df)
     for row in islice(parsed_input.itertuples(index=False), 1):  # Just the first row
         for band in BANDS:
@@ -88,7 +89,8 @@ def test_sampling_equal(file, sampling):
 
 
 def test_convert_accepts_single_spectrum_series(sampling):
-    spectra, _, _ = InputReader(dr3_mean_spectra_csv_file, convert, truncation=False, release=RELEASES.dr3).read()
+    spectra, _, _ = InputReader(dr3_mean_spectra_csv_file, convert, truncation=False,
+                                input_correction=False, release=RELEASES.dr3).read()
     kwargs = dict(sampling=sampling, save_file=False, release=RELEASES.dr3)
     expected, expected_sampling = convert(spectra.iloc[[0]], **kwargs)
     actual, actual_sampling = convert(spectra.iloc[0], **kwargs)

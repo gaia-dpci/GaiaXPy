@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from gaiaxpy.core.custom_errors import InvalidBandError
+from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.satellite import BANDS
 from gaiaxpy.spectrum.utils import correlation_to_covariance_dr3int5
 
@@ -94,6 +95,12 @@ def _validate_sampling_grid(sampling, minimum, maximum):
 
 def validate_pwl_sampling(sampling):
     _validate_sampling_grid(sampling, -10, 70)
+
+
+def validate_simulator_sampling(sampling: np.ndarray | None):
+    _validate_sampling_grid(sampling, 299.999, 1200.001)
+    if sampling.size < 2 or np.any(sampling[1:] == sampling[:-1]):
+        raise ValueError('Simulator sampling must contain at least two strictly increasing wavelengths.')
 
 
 def validate_wl_sampling(sampling):
@@ -261,7 +268,7 @@ def get_file_extension(file_path):
     extension = path.suffix.lower().lstrip('.')
     if extension == 'gz':
         underlying = Path(path.stem).suffix.lower().lstrip('.')
-        if underlying in ('csv', 'ecsv', 'fits', 'xml'):
+        if underlying in ('csv', 'ecsv', 'fits', 'xml', 'parquet'):
             return underlying
     return standardise_extension(extension) if extension else ''
 
@@ -337,6 +344,11 @@ def validate_photometric_system(photometric_system) -> list:
         if system not in PhotometricSystem:
             raise ValueError(f'Photometric system {system.name!r} is not currently loaded. '
                              'Select a current member from PhotometricSystem.')
+    releases = [s.value.get_release() for s in systems]
+    has_dr4 = RELEASES.dr4 in releases
+    has_dr3 = RELEASES.dr3 in releases
+    if has_dr4 and has_dr3:
+        raise ValueError('The list of photometric systems contains both DR3 and DR4 systems, which is not allowed.')
     return systems
 
 
@@ -700,6 +712,10 @@ def extract_systems_from_data(input_multi_photometry, release, photometric_syste
             ' instances.')
     # Always return a list for consistency
     return photometric_system if isinstance(photometric_system, list) else [photometric_system]
+
+
+def vars_to_arrays(*args):
+    return tuple(np.asarray(arg) for arg in args)
 
 
 def mag_to_flux(mag, zp):

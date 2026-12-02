@@ -4,6 +4,7 @@ import pytest
 
 from gaiaxpy import generate, PhotometricSystem
 from gaiaxpy.core.generic_variables import RELEASES
+from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.file_parser.cast import _cast
 from tests.files.generator import no_correction_solution_path, correction_solution_path
 from tests.utils.utils import dr3_missing_bp_source_id as missing_bp_src
@@ -13,12 +14,12 @@ _rtol, _atol = 1e-7, 1e-7
 
 @pytest.fixture(scope='module')
 def no_corr_sol():
-    yield _cast(pd.read_csv(no_correction_solution_path))
+    yield _cast(pd.read_csv(no_correction_solution_path, **CSV_FLOAT_PRECISION_KWARGS))
 
 
 @pytest.fixture(scope='module')
 def with_corr_sol():
-    yield _cast(pd.read_csv(correction_solution_path))
+    yield _cast(pd.read_csv(correction_solution_path, **CSV_FLOAT_PRECISION_KWARGS))
 
 
 @pytest.fixture

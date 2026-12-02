@@ -12,9 +12,9 @@ from tests.test_metadata.test_saved_photometry_metadata import input_photometry,
 
 
 @pytest.fixture(params=RELEASES)
-def photometry(request):
+def photometry(request, anonymised_dr4_solution_id):
     frame, systems = input_photometry(request.param)
-    gaia = PhotometricSystem.DR3_Gaia_Vega
+    gaia = PhotometricSystem.DR3_Gaia_Vega if request.param == RELEASES.dr3 else PhotometricSystem.DR4_Gaia_Vega
     systems.append(gaia)
     original = generate(frame, systems, error_correction=False, save_file=False)
     expected = ErrorCorrector(request.param).apply_correction(original, save_file=False)
@@ -69,7 +69,8 @@ def test_existing_provenance_is_preserved_and_no_origin_is_inferred(photometry, 
 def test_repeated_calls_keep_prior_corrections(photometry):
     release, _, _ = photometry
     frame, systems = input_photometry(release)
-    systems.append(PhotometricSystem.DR3_Gaia_Vega)
+    systems.append(PhotometricSystem.DR3_Gaia_Vega if release == RELEASES.dr3 else
+                   PhotometricSystem.DR4_Gaia_Vega)
     original = generate(frame, systems, error_correction=True, save_file=False)
     assert original.attrs[OUTPUT_METADATA_KEY]['error_correction']['status'] == 'applied'
     first = apply_error_correction(original, release=release, save_file=False)

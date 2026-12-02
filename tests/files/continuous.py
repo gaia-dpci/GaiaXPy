@@ -46,3 +46,15 @@ dr3_zipped_individual_files = [
     dr3_zipped_individual_path / 'XP_CONTINUOUS_RAW_with_missing_BP_XML_plain.zip',
     dr3_zipped_individual_path / 'XP_CONTINUOUS_RAW_with_missing_BP_XML_binary.zip'
 ]
+
+# DR4 continuous mean spectra
+dr4_spectra_files = input_files_path / 'dr4_spectra'
+dr4_continuous_mean_path = dr4_spectra_files / 'xp_continuous'
+dr4_unzipped_files_path = dr4_continuous_mean_path / 'unzipped_files'
+
+dr4_trunc_input = dr4_continuous_mean_path / 'dr4_gen_trunc_sources.avro'
+dr4_spectra_sample = dr4_unzipped_files_path / 'dr4_data.avro'
+dr4_mean_spectra_parquet_file = dr4_unzipped_files_path / 'xp_continuous_dr4.parquet'
+
+# Small DR4 converter regression inputs/outputs
+two_sources_file = dr4_unzipped_files_path / 'two_regular_sources.avro'

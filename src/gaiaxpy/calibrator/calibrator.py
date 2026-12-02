@@ -15,7 +15,7 @@ from tqdm import tqdm
 from gaiaxpy.core.config import load_xpmerge_from_file, load_xpsampling_from_file
 from gaiaxpy.core.generic_functions import (cast_output, validate_wl_sampling, parse_band,
                                             format_sampled_output)
-from gaiaxpy.core.generic_variables import pbar_colour, pbar_units, pbar_message, INV_BASIS_TYPES
+from gaiaxpy.core.generic_variables import INV_BASIS_TYPES, pbar_colour, pbar_units, pbar_message
 from gaiaxpy.core.output_metadata import OUTPUT_METADATA_KEY, collect_output_metadata
 from gaiaxpy.core.release_resolution import parse_release
 from gaiaxpy.core.satellite import BANDS
@@ -34,8 +34,8 @@ __FUNCTION_KEY = 'calibrator'
 
 
 def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", str], sampling: "np.ndarray" = None,
-              truncation: bool = False, output_path: Union[Path, str] = '.', output_file: str = 'output_spectra',
-              output_format: str = None, save_file: bool = True,
+              truncation: bool = False, input_correction: bool = True, output_path: Union[Path, str] = '.',
+              output_file: str = 'output_spectra', output_format: str = None, save_file: bool = True,
               with_correlation: bool = False, username: str = None, password: str = None,
               credentials_file: str | Path = None, release: str | None = None, *,
               disable_info: bool = False, basis_type: str = INV_BASIS_TYPES.basic, overwrite="yes") -> ("pd.DataFrame",
@@ -48,25 +48,31 @@ def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series"
             a single spectrum row as a Series, a list or tuple
             of source IDs supplied as integers or integer strings, or an ADQL query.
             Supported file formats are
-            CSV, ECSV, FITS, and XML/VOTable, including supported gzip
+            CSV, ECSV, FITS, XML/VOTable and Parquet, including supported gzip
             inputs and Archive ZIP files. Source ID selections and queries
             retrieve spectra from the Archive.
         sampling (numpy.ndarray or None): One-dimensional, increasing wavelength
             grid in nm, with at least two positions in the range [330, 1050].
             Supplying a grid evaluates the instrument model at those wavelengths.
             None uses the grid stored in the calibration configuration for the
-            resolved release: 336–1020 nm in steps of 2 nm (343 samples). Both endpoints are included.
-        basis_type (str): Inverse basis set to use. The only supported type is 'basic' for DR3.
+            resolved release: 336–1020 nm in steps of 2 nm for DR3 (343 samples),
+            or 1 nm for DR4 (685 samples). Both endpoints are included.
+        basis_type (str): Inverse basis set to use. The default is 'basic' for DR3 and DR4.
+            DR4 also supports 'value_added' and 'smooth' with an explicit sampling grid.
+            See 'Montegriffo, P., et al. (2026). Gaia Data Release 4: External calibration
+            of BP/RP low-resolution spectroscopic data' for reference.
         truncation (bool): Use the recommended number of basis functions for
             each source and photometer. When True, retain bp_n_relevant_bases
             functions for BP and rp_n_relevant_bases for RP, using the counts
             in that source's input row. When False, use all available basis
             functions. Non-positive counts leave that photometer untruncated.
+        input_correction (bool): Apply the bundled input coefficient correction
+            to DR4 spectra before calibration. This correction does not apply to DR3.
         output_path (str or pathlib.Path): Destination directory when saving.
             Missing directories are created by the selected writer.
         output_file (str): Output filename stem without an extension. The default
             is 'output_spectra'.
-        output_format (str or None): 'csv', 'ecsv', 'fits' or 'xml'
+        output_format (str or None): 'csv', 'ecsv', 'fits', 'parquet' or 'xml'
             (VOTable), ignoring case and an initial dot. If omitted, use the
             underlying input format; for example, .csv.gz input selects CSV output.
             DataFrame and Archive inputs default to CSV.
@@ -85,8 +91,10 @@ def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series"
             and password on separate lines. Cannot be combined with username
             or password. Without supplied credentials, the Archive reader may
             request an interactive login when authentication is needed.
-        release (str or None): Gaia release. Defaults to 'dr3' when not specified.
-            When identifiable, the input release must match the selected release.
+        release (str or None): 'dr3' or 'dr4'. Required for source-ID selections
+            and ADQL queries. For files and DataFrames, infer it from the data
+            when possible; otherwise supply it explicitly. A supplied release
+            must match the detected release.
         disable_info (bool): Suppress routine reading, progress and saving
             messages, including Archive information. Warnings, errors and
             required login prompts remain visible.
@@ -103,8 +111,10 @@ def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series"
 
     Raises:
         ValueError: The sampling endpoints are not increasing or lie outside
-            [330, 1050]; the input and requested releases disagree; or
-            coefficient and basis dimensions differ.
+            [330, 1050]; a required release is missing; the input and requested
+            releases disagree; or coefficient and basis dimensions differ.
+        TypeError: input_correction is not a bool or a source-ID selection
+            contains invalid types.
         InvalidReleaseError: A supplied release label is not recognised.
         NoBandsAvailableError: A source has neither BP nor RP data available
             for calibration.
@@ -120,13 +130,13 @@ def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series"
         When save_file=False, return the spectra and wavelength grid without
         writing files. Processing metadata remains attached to the returned DataFrame.
         CSV saving writes <output_file>.csv, <output_file>_sampling.csv and
-        <output_file>_metadata.csv. ECSV, FITS and XML/VOTable embed the
+        <output_file>_metadata.csv. ECSV, FITS, XML/VOTable and Parquet embed the
         sampling and metadata in the main output. Existing output files are
         overwritten by default. Avro input and output are also available for internal use.
         The Gaia Archive does not distribute Avro files.
     """
     overwrite = validate_overwrite(overwrite)
-    return _calibrate(input_object, sampling, truncation=truncation,
+    return _calibrate(input_object, sampling, truncation=truncation, input_correction=input_correction,
                       output_path=output_path, output_file=output_file, output_format=output_format,
                       save_file=save_file, with_correlation=with_correlation, username=username, password=password,
                       credentials_file=credentials_file, release=release, disable_info=disable_info,
@@ -134,7 +144,7 @@ def calibrate(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series"
 
 
 def _calibrate(input_object: Union[list, Path, str], sampling: "np.ndarray" = None, truncation: bool = False,
-               output_path: Union[Path, str] = '.', output_file: str = 'output_spectra',
+               input_correction: bool = True, output_path: Union[Path, str] = '.', output_file: str = 'output_spectra',
                output_format: str = None, save_file: bool = True, with_correlation: bool = False, username: str = None,
                password: str = None, credentials_file: str | Path = None,
                disable_info: bool = False, release: str = None, basis_type=INV_BASIS_TYPES.basic, *, overwrite="yes") \
@@ -145,7 +155,9 @@ def _calibrate(input_object: Union[list, Path, str], sampling: "np.ndarray" = No
     arguments have the same meanings as in the function 'calibrate'.
 
     Args:
-        basis_type (str): Internal inverse-basis selection. DR3 supports only 'basic'.
+        basis_type (str): Internal inverse-basis selection. The default is
+            'basic'. DR3 supports only 'basic'; DR4 also supports 'value_added'
+            and 'smooth' when a wavelength grid is supplied.
         release (str or None): Gaia release, resolved through InputReader using
             the same rules as calibrate.
         disable_info (bool): Suppress routine reading, progress and saving messages.
@@ -158,10 +170,12 @@ def _calibrate(input_object: Union[list, Path, str], sampling: "np.ndarray" = No
     release = parse_release(release)
     validate_wl_sampling(sampling)
     basis_type = CalibratorDispatcher.verify_basis(basis_type, sampling, release)
-    validate_save_arguments(_calibrate.__defaults__[3], output_file, _calibrate.__defaults__[4], output_format,
+    validate_save_arguments(_calibrate.__defaults__[4], output_file, _calibrate.__defaults__[5], output_format,
                             save_file)
-    reader = InputReader(input_object, _calibrate, truncation=truncation, disable_info=disable_info, user=username,
-                         password=password, release=release, credentials_file=credentials_file)
+    reader = InputReader(input_object, _calibrate, truncation=truncation,
+                         input_correction=input_correction, disable_info=disable_info,
+                         user=username, password=password,
+                         credentials_file=credentials_file, release=release)
     parsed_input_data, extension, release = reader.read()
     # Get configuration file(s)
     config_files = CalibratorDispatcher().build(parsed_input_data=parsed_input_data, sampling=sampling,
@@ -172,9 +186,9 @@ def _calibrate(input_object: Union[list, Path, str], sampling: "np.ndarray" = No
                                   release=release, with_correlation=with_correlation,
                                   disable_info=disable_info)
     spectra_df = cast_output(spectra_df)
-    spectra_df.attrs[OUTPUT_METADATA_KEY] = collect_output_metadata('calibrate', release, config_files,
-                                                                    reader.applied_correction_files,
-                                                                    basis_type=basis_type.lower())
+    spectra_df.attrs[OUTPUT_METADATA_KEY] = collect_output_metadata(
+        'calibrate', release, config_files, reader.applied_correction_files, basis_type=basis_type.lower(),
+        input_correction_requested=input_correction)
     output_data = SampledSpectraData(spectra_df, sampling)
     output_data.save(save_file, output_path, output_file, output_format, extension, disable_info=disable_info,
                      overwrite=overwrite)
@@ -187,7 +201,7 @@ def _create_merge(xp: str, sampling: "np.ndarray", release) -> "np.ndarray":
     Args:
         xp (str): BP or RP photometer, ignoring case.
         sampling (numpy.ndarray): One-dimensional wavelength positions in nm.
-        release (str): 'dr3', selecting the configured BP/RP wavelength limits.
+        release (str): 'dr3' or 'dr4', selecting the configured BP/RP wavelength limits.
 
     Returns:
         numpy.ndarray: One weight per wavelength. Below the lower RP limit,
@@ -226,12 +240,13 @@ def __generate_xp_matrices_and_merge(sampling: "np.ndarray", config_files: Union
 
     Args:
         sampling (numpy.ndarray or None): Custom wavelength grid in nm. None uses
-            the stored grid and matrices: 336–1020 nm in steps of 2 nm (343 samples).
-            Both endpoints are included.
+            the stored grid and matrices: 336–1020 nm in steps of 2 nm for DR3
+            (343 samples), or 1 nm for DR4 (685 samples). Both endpoints are included.
         config_files (pathlib.Path, str or dict): For default sampling, the
             combined configuration file. For custom sampling, a dictionary
             keyed by 'bp' and 'rp', each containing dispersion, response and
-            bases NPZ paths.
+            bases NPZ paths. DR4 also uses the top-level bases_file path for
+            its spline definition.
         release (str): Resolved Gaia release used for weights and basis evaluation.
 
     Returns:

@@ -56,6 +56,18 @@ def _write_minimal_dr3_filter(filters_dir, system_name='TinyDr3', version='v1', 
     return filter_path
 
 
+def _write_minimal_dr4_filter(filters_dir, system_name='TinyDr4', version='v1', extension='yaml'):
+    filter_path = filters_dir / f'{system_name}.gaiaxpy_dr4_{version}.{extension}'
+    filter_path.write_text(
+        'config:\n'
+        '  bands: [G]\n'
+        '  fluxBias: [0.0]\n'
+        '  zeropoints: [-56.1]\n',
+        encoding='utf-8'
+    )
+    return filter_path
+
+
 def test_load_additional_dr3_xml(tmp_path):
     _write_minimal_dr3_filter(tmp_path)
     _write_minimal_dr3_filter(tmp_path, system_name='Test')
@@ -65,16 +77,34 @@ def test_load_additional_dr3_xml(tmp_path):
     assert photometric_systems.USER_DR3_TinyDr3_v1.get_bands() == ['G']
 
 
-def test_load_additional_dr3_xml(tmp_path):
+def test_load_additional_dr4_yaml(tmp_path):
+    _write_minimal_dr4_filter(tmp_path)
+    _write_minimal_dr4_filter(tmp_path, system_name='Test')
+
+    photometric_systems = load_additional_systems(tmp_path)
+
+    assert photometric_systems.USER_DR4_TinyDr4_v1.get_bands() == ['G']
+
+
+def test_load_additional_dr3_xml_and_dr4_yaml(tmp_path):
     _write_minimal_dr3_filter(tmp_path)
+    _write_minimal_dr4_filter(tmp_path)
 
     photometric_systems = load_additional_systems(tmp_path)
 
     assert photometric_systems.USER_DR3_TinyDr3_v1.get_bands() == ['G']
+    assert photometric_systems.USER_DR4_TinyDr4_v1.get_bands() == ['G']
 
 
 def test_load_additional_dr3_yaml_fails(tmp_path):
     _write_minimal_dr3_filter(tmp_path, extension='yaml')
 
-    with pytest.raises(ValueError, match='Additional photometric systems must be DR3 XML filter files'):
+    with pytest.raises(ValueError, match='DR3 XML.*DR4 YAML'):
+        load_additional_systems(tmp_path)
+
+
+def test_load_additional_dr4_xml_fails(tmp_path):
+    _write_minimal_dr4_filter(tmp_path, extension='xml')
+
+    with pytest.raises(ValueError, match='DR3 XML.*DR4 YAML'):
         load_additional_systems(tmp_path)

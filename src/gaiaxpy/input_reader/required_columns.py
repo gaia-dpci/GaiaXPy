@@ -20,6 +20,14 @@ __GEN_MANDATORY_COLS = ['source_id', 'bp_n_parameters', 'bp_coefficients', 'bp_s
                         'rp_n_parameters', 'rp_coefficients', 'rp_standard_deviation']
 __INV_MANDATORY_COLS = ['source_id', 'bp_n_parameters', 'bp_coefficients', 'bp_standard_deviation',
                         'rp_n_parameters', 'rp_coefficients', 'rp_standard_deviation']
+__EPO_MANDATORY_COLS = ['source_id', 'transit_id', 'window_class', 'bp_obs_time', 'bp_pseudo_wavelength',
+                        'bp_flux', 'bp_flux_error', 'bp_gate', 'bp_ac_window_centre', 'bp_ac_ce',
+                        'bp_ac_rate', 'bp_masked_samples', 'bp_ccd_info_flags', 'bp_ccd_proc_flags',
+                        'rp_obs_time', 'rp_pseudo_wavelength', 'rp_flux', 'rp_flux_error', 'rp_gate',
+                        'rp_ac_window_centre', 'rp_ac_ce', 'rp_ac_rate', 'rp_masked_samples',
+                        'rp_ccd_info_flags', 'rp_ccd_proc_flags']
+
+__SIM_MANDATORY_COLS = ['source_id', 'flux']
 
 COV_INPUT_COLUMNS = ['bp_coefficient_covariances', 'rp_coefficient_covariances']
 CORR_INPUT_COLUMNS = ['bp_coefficient_errors', 'bp_coefficient_correlations', 'rp_coefficient_errors',
@@ -30,7 +38,9 @@ MANDATORY_INPUT_COLS = {'_apply_colour_equation': __GEN_MANDATORY_COLS, '_apply_
                         '_convert': __CON_MANDATORY_COLS, 'convert': __CON_MANDATORY_COLS,
                         '_generate': __GEN_MANDATORY_COLS, 'generate': __GEN_MANDATORY_COLS,
                         'get_inverse_covariance_matrix': __INV_MANDATORY_COLS,
-                        'get_inverse_square_root_covariance_matrix': __INV_MANDATORY_COLS}
+                        'get_inverse_square_root_covariance_matrix': __INV_MANDATORY_COLS,
+                        'load_epoch_spectra': __EPO_MANDATORY_COLS,
+                        'simulate': __SIM_MANDATORY_COLS, '_simulate': __SIM_MANDATORY_COLS}
 
 # Preserve release identifiers when supplied without requiring them in the input.
 OPTIONAL_INPUT_COLS = {
@@ -40,6 +50,8 @@ OPTIONAL_INPUT_COLS = {
     '_generate': ['solution_id'], 'generate': ['solution_id'],
     'get_inverse_covariance_matrix': ['solution_id'],
     'get_inverse_square_root_covariance_matrix': ['solution_id'],
+    'load_epoch_spectra': ['solution_id'],
+    'simulate': [], '_simulate': []
 }
 
 
@@ -60,8 +72,10 @@ COEFFICIENT_ERRORS_REQUIRED = {
     '_generate': True, 'generate': True,
     'get_inverse_covariance_matrix': True,
     'get_inverse_square_root_covariance_matrix': True,
+    'load_epoch_spectra': False,
     '_apply_colour_equation': False, 'apply_colour_equation': False,
     '_apply_error_correction': False, 'apply_error_correction': False,
+    'simulate': False, '_simulate': False
 }
 
 
@@ -99,13 +113,13 @@ DESIGN_INPUT_COLUMNS = ('bp_pwl_neighbour', 'rp_pwl_neighbour')
 # Tests compare these classifications with gaiaxpy.__all__ so new exports cannot
 # silently miss an input-column description.
 _READER_FUNCTIONS = {
-    'calibrate': 'calibrate',
-    'convert': 'convert',
-    'generate': 'generate',
+    'calibrate': 'calibrate', 'convert': 'convert', 'generate': 'generate',
+    'simulate': 'simulate',
     'get_inverse_covariance_matrix': 'get_inverse_covariance_matrix',
     'get_inverse_square_root_covariance_matrix': 'get_inverse_square_root_covariance_matrix',
+    'load_epoch_spectra': 'load_epoch_spectra', 'evaluate_aij': 'load_epoch_spectra',
 }
-_CUSTOM_COLUMN_FUNCTIONS = {'plot_spectra', 'apply_error_correction'}
+_CUSTOM_COLUMN_FUNCTIONS = {'evaluate_design', 'plot_spectra', 'apply_error_correction'}
 _NON_TABULAR_FUNCTIONS = {
     'get_chi2': 'Accepts a matrix and residual array.',
     'pwl_to_wl': 'Accepts pseudo-wavelength values and a band.',
@@ -114,19 +128,26 @@ _NON_TABULAR_FUNCTIONS = {
     'wl_range': 'Accepts a band and release.',
     'load_additional_systems': 'Accepts a filter directory.',
     'remove_additional_systems': 'Manages additional photometric systems.',
+    'load_calibration_libraries': 'Accepts a calibration-file path.',
+    'write_calibration_libraries_hdf5': 'Accepts calibration objects and an output path.',
     'get_required_columns': 'Describes another function; does not consume tabular data.',
 }
-_NON_FUNCTION_EXPORTS = {'__version__', 'PhotometricSystem'}
+_NON_FUNCTION_EXPORTS = {'__version__', 'xp_epoch_spectra', 'PhotometricSystem'}
 
+# Mean-spectrum meanings follow the Gaia data model; types use simple Python
+# terminology. Epoch and tool-specific fields describe the current readers.
 _COLUMN_INFO = {
     'source_id': {'type': 'integer', 'description': 'Unique source identifier.'},
     'solution_id': {'type': 'integer',
                     'description': 'Solution identifier; checked for data release identification when supplied.'},
+    'transit_id': {'type': 'integer', 'description': 'Transit identifier.'},
+    'window_class': {'type': 'integer', 'description': 'Window class.'},
     'flux': {'type': 'array of floats', 'description': 'Spectrum flux values.', 'length': 'sampling length'},
     'flux_error': {'type': 'array of floats', 'description': 'Errors on the spectrum flux values.',
                    'length': 'sampling length'},
     'xp': {'type': 'string', 'description': f'Photometer: {BANDS.bp} or {BANDS.rp}.'},
     'DR3_GaiaVega_mag_G': {'type': 'float', 'description': 'DR3 Gaia Vega G magnitude.'},
+    'DR4_GaiaVega_mag_G': {'type': 'float', 'description': 'DR4 Gaia Vega G magnitude.'},
     '{system}_flux_error_{band}': {'type': 'float', 'description': 'Flux error for the selected system and passband.'},
 }
 for __desc_xp in BANDS:
@@ -143,9 +164,18 @@ for __desc_xp in BANDS:
             ('coefficient_covariances', 'array of floats', f'Covariance matrix for {__desc_band} coefficients.'),
             ('n_relevant_bases', 'integer',
              f'Number of bases that are relevant for the representation of this mean {__desc_band} spectrum.'),
+            ('obs_time', 'float', f'{__desc_band} observation time.'),
             ('pseudo_wavelength', 'array of floats', f'{__desc_band} sample pseudo-wavelengths.'),
             ('flux', 'array of floats', f'{__desc_band} sample flux values.'),
-            ('flux_error', 'array of floats', f'Errors on the {__desc_band} sample flux values.')
+            ('flux_error', 'array of floats', f'Errors on the {__desc_band} sample flux values.'),
+            ('gate', 'integer', f'{__desc_band} CCD gate.'),
+            ('ac_window_centre', 'float', f'{__desc_band} across-scan window centre.'),
+            ('ac_ce', 'float', f'{__desc_band} across-scan centring error.'),
+            ('ac_rate', 'float', f'{__desc_band} across-scan rate.'),
+            ('masked_samples', 'array of integers', f'Indices of masked {__desc_band} samples.'),
+            ('ccd_info_flags', 'integer', f'{__desc_band} CCD information flags.'),
+            ('ccd_proc_flags', 'integer', f'{__desc_band} CCD processing flags.'),
+            ('pwl_neighbour', 'array of floats', f'{__desc_band} neighbour pseudo-wavelengths from evaluate_aij.'),
     ):
         _COLUMN_INFO[f'{__desc_xp}_{__desc_suffix}'] = {'type': __desc_type, 'description': __desc_description}
     for __desc_suffix in ('coefficients', 'coefficient_errors'):
@@ -244,17 +274,21 @@ def get_required_columns(function) -> ColumnRequirements:
         ValueError: The function is unknown or does not consume tabular data.
 
     Notes:
-        Supports calibrate, convert, generate, get_inverse_covariance_matrix,
-        get_inverse_square_root_covariance_matrix, plot_spectra and apply_error_correction.
+        Supports calibrate, convert, generate, simulate,
+        get_inverse_covariance_matrix, get_inverse_square_root_covariance_matrix,
+        load_epoch_spectra, evaluate_aij, evaluate_design, plot_spectra and
+        apply_error_correction.
 
         The descriptions cover local files and DataFrames, not ADQL query
         columns. For regular Archive-format coefficient tables, required columns
-        include errors and correlations. No data, model files or Archive
+        include errors and correlations. Internal covariance alternatives are
+        not included in the public description. No data, model files or Archive
         connection are needed to obtain these requirements.
 
     Examples:
         >>> from gaiaxpy import get_required_columns
-        >>> get_required_columns('calibrate').required
+        >>> get_required_columns('simulate').required
+        ['source_id', 'flux']
     """
     if isinstance(function, str):
         name = function
@@ -276,11 +310,17 @@ def get_required_columns(function) -> ColumnRequirements:
         result['required'] = list(columns)
         if 'solution_id' in OPTIONAL_INPUT_COLS[_READER_FUNCTIONS[name]]:
             result['optional']['release identification'] = ['solution_id']
-            result['notes'].append(
-                'solution_id is recommended for release identification. '
-                'It identifies the release when recognised. If absent and no release is '
-                'specified, DR3 is used by default.'
-            )
+
+            if name in {'load_epoch_spectra', 'evaluate_aij'}:
+                result['notes'].append(
+                    'XP epoch spectra are supported only for DR4.'
+                )
+            else:
+                result['notes'].append(
+                    'solution_id is recommended for release identification. '
+                    'It identifies the release when recognised. If absent, supply a value for '
+                    'release when it cannot otherwise be determined.'
+                )
         if requires_coefficient_errors(_READER_FUNCTIONS[name]):
             result['required'] = order_input_columns(result['required'] + CORR_INPUT_COLUMNS)
             result['notes'].extend([
@@ -305,6 +345,19 @@ def get_required_columns(function) -> ColumnRequirements:
                 )
         if name in {'calibrate', 'convert', 'generate'}:
             result['conditional']['truncation=True'] = TRUNCATION_COLS
+        if name == 'simulate':
+            result['notes'].extend(['Pass wavelength sampling separately using sampling; flux arrays must match it.',
+                                    'Each source_id must be unique. flux_error is not consumed by the simulator.'])
+        if name in {'load_epoch_spectra', 'evaluate_aij'}:
+            result['notes'].append('DR4 Archive-format epoch data: one row per transit, BP/RP array fields '
+                                   'side by side. Missing photometers retain their columns with missing array cells. '
+                                   'Observed ARS is not required; the loader uses its nominal reference.')
+        if name == 'evaluate_aij':
+            result['notes'].append('Supply calibration_libraries as a separate parameter; they are not input columns.')
+    elif name == 'evaluate_design':
+        result['required'] = list(DESIGN_INPUT_COLUMNS)
+        result['notes'].append('Use the output of evaluate_aij. Entries are pseudo-wavelength arrays, or None '
+                               'for a missing photometer. Other input columns are preserved.')
     elif name == 'plot_spectra':
         result['required'] = __CAL_OUTPUT_COLS
         result['conditional']['parameter multi=True with internally calibrated XP spectra'] = ['xp']
@@ -312,13 +365,18 @@ def get_required_columns(function) -> ColumnRequirements:
                                 "The DataFrame must retain attrs['data_type'], as set by calibrate or convert; "
                                 'this is metadata, not a column. flux_error is accessed even with multi=True.'])
     elif name == 'apply_error_correction':
-        result['required'] = ['{system}_flux_error_{band}', 'DR3_GaiaVega_mag_G']
+        result['required'] = ['{system}_flux_error_{band}']
         result['optional']['source identification'] = ['source_id']
+        result['conditional'] = {
+            "column required when release='dr3'": ['DR3_GaiaVega_mag_G'],
+            "column required when release='dr4'": ['DR4_GaiaVega_mag_G'],
+        }
         result['notes'].extend([
             'The source_id column is not required for this function to work, but retaining it is highly recommended '
             'as identifies the sources in the data.',
-            'Use photometry returned by generate. DR3 correction tables are selected by default; '
-            'the corresponding Gaia Vega reference photometry must be included in the input.',
+            'Use photometry returned by generate. Supply release to select the correction tables as it is not '
+            'automatically inferred. The public function needs the corresponding Gaia Vega reference photometry in the '
+            'same input to correct the data.',
             'Calling this function over the output of generate is equivalent to originally calling generate with '
             'error_correction=True.',
             'The braced system name is a pattern: replace system with the full release-prefixed system label '

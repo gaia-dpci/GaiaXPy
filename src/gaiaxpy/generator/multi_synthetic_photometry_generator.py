@@ -22,8 +22,8 @@ from ..spectrum.xp_continuous_spectrum import XpContinuousSpectrum
 class MultiSyntheticPhotometryGenerator(SyntheticPhotometryGenerator):
     """Generate multiple systems while recording their filter files and flux-bias steps.
 
-    Colour equations, tabulated flux-error correction, output metadata and saving
-    are handled by the calling generation pipeline.
+    Colour equations, tabulated flux-error correction, polynomial standardisation,
+    output metadata and saving are handled by the calling generation pipeline.
     """
 
     def __init__(self, photometric_system):

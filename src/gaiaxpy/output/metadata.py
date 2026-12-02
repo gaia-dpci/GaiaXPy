@@ -1,7 +1,7 @@
 """Save and read the gaiaxpy_metadata attached to output DataFrames.
 
-CSV uses a separate <output_stem>_metadata.csv file. ECSV, FITS and XML/VOTable
-embed the metadata in their headers or format metadata. The public
+CSV uses a separate <output_stem>_metadata.csv file. ECSV, FITS, XML/VOTable,
+and Parquet embed the metadata in their headers or format metadata. The public
 read_output_metadata helper returns the decoded dictionary without loading the
 result table. Other DataFrame attrs are not part of this shared metadata
 representation.
@@ -260,6 +260,18 @@ def _read_xml_metadata(path):
     return value
 
 
+def _read_parquet_metadata(path):
+    """Read the GaiaXPy value from the Parquet schema metadata.
+
+    Return stored bytes or an empty dictionary if no metadata is present,
+    without loading the table into a DataFrame.
+    """
+    import pyarrow.parquet as pq
+
+    metadata = pq.read_schema(path).metadata or {}
+    return metadata.get(OUTPUT_METADATA_KEY.encode(), _MISSING)
+
+
 def _read_avro_metadata(path):
     """Read the GaiaXPy value from an Avro container header.
 
@@ -277,7 +289,7 @@ def read_output_metadata(file_path):
 
     Args:
         file_path (str or pathlib.Path): Existing CSV, ECSV, FITS, XML/VOTable,
-            or Avro filename. For CSV, either the main output or its
+            Parquet or Avro filename. For CSV, either the main output or its
             <output_stem>_metadata.csv companion may be supplied. Avro support
             is intended for internal use only. The Archive does not distribute
             Avro files.
@@ -320,6 +332,7 @@ def read_output_metadata(file_path):
         '.ecsv': _read_ecsv_metadata,
         '.fits': _read_fits_metadata,
         '.xml': _read_xml_metadata,
+        '.parquet': _read_parquet_metadata,
         '.avro': _read_avro_metadata
     }
     suffix = path.suffix.lower()

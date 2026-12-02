@@ -46,7 +46,8 @@ def build_generator_metadata(release, reader, system_files, reference_files, sta
     paths = [path for _, path in system_files + reference_files]
     paths.extend(record['file'] for record in standardisations)
     paths = list(dict.fromkeys(Path(path).resolve() for path in paths))
-    metadata = collect_output_metadata('generate', release, paths, reader.applied_correction_files)
+    metadata = collect_output_metadata('generate', release, paths, reader.applied_correction_files,
+                                       input_correction_requested=reader.input_correction)
     file_labels = {path: entry['file'] for path, entry in zip(paths, metadata['configuration_files'], strict=True)}
 
     def systems(files):

@@ -21,8 +21,10 @@ EXPECTED_EXTENSIONS = ['csv', 'ecsv', 'fits', 'xml', 'xml']
     ids=['csv', 'ecsv', 'fits', 'xml-plain', 'xml-binary'],
 )
 def test_read_zipped_raw_file(zip_file, uncompressed_file, expected_extension):
-    expected, _, _ = InputReader(uncompressed_file, convert, truncation=False, release=RELEASES.dr3).read()
-    actual, extension, release = InputReader(zip_file, convert, truncation=False, release=RELEASES.dr3).read()
+    expected, _, _ = InputReader(uncompressed_file, convert, truncation=False, input_correction=False,
+                                 release=RELEASES.dr3).read()
+    actual, extension, release = InputReader(zip_file, convert, truncation=False, input_correction=False,
+                                             release=RELEASES.dr3).read()
 
     pdt.assert_frame_equal(actual, expected)
     assert extension == expected_extension
@@ -33,8 +35,10 @@ def test_read_zipped_raw_file(zip_file, uncompressed_file, expected_extension):
                          list(zip(dr3_zipped_individual_files, UNZIPPED_FILES, EXPECTED_EXTENSIONS)),
                          ids=['csv', 'ecsv', 'fits', 'xml-plain', 'xml-binary'])
 def test_read_zipped_individual_files(zip_file, uncompressed_file, expected_extension):
-    expected, _, _ = InputReader(uncompressed_file, convert, truncation=False, release=RELEASES.dr3).read()
-    actual, extension, release = InputReader(zip_file, convert, truncation=False, release=RELEASES.dr3).read()
+    expected, _, _ = InputReader(uncompressed_file, convert, truncation=False, input_correction=False,
+                                 release=RELEASES.dr3).read()
+    actual, extension, release = InputReader(zip_file, convert, truncation=False, input_correction=False,
+                                             release=RELEASES.dr3).read()
 
     pdt.assert_frame_equal(actual, expected)
     assert extension == expected_extension
@@ -46,7 +50,8 @@ def test_zip_path_types(as_string):
     zip_file = dr3_zipped_raw_files[0]
     input_value = str(zip_file) if as_string else zip_file
 
-    data, extension, release = InputReader(input_value, convert, truncation=False, release=RELEASES.dr3).read()
+    data, extension, release = InputReader(input_value, convert, truncation=False, input_correction=False,
+                                           release=RELEASES.dr3).read()
 
     assert data['source_id'].tolist() == [5853498713190525696, 5405570973190252288, 5762406957886626816]
     assert extension == 'csv'
@@ -73,7 +78,8 @@ def test_invalid_members_are_rejected_before_parsing(tmp_path, mocker, members, 
     read = mocker.patch('gaiaxpy.input_reader.zip_reader.LocalFileReader.read')
 
     with pytest.raises(ValueError, match=message) as error:
-        InputReader(path, convert, truncation=False, disable_info=True, release=RELEASES.dr3).read()
+        InputReader(path, convert, truncation=False, input_correction=False,
+                    release=RELEASES.dr3, disable_info=True).read()
 
     assert repr(members[-1][0]) in str(error.value)
     read.assert_not_called()
@@ -86,17 +92,17 @@ def test_empty_zip_is_rejected(tmp_path):
     with ZipFile(path, 'w'):
         pass
     with pytest.raises(ValueError, match='contains no supported input files'):
-        InputReader(path, convert, truncation=False).read()
+        InputReader(path, convert, truncation=False, input_correction=False).read()
 
 
 def test_invalid_zip_is_rejected(tmp_path):
     path = tmp_path / 'invalid.zip'
     path.write_text('not a ZIP file')
     with pytest.raises(ValueError, match='not a valid ZIP archive'):
-        InputReader(path, convert, truncation=False).read()
+        InputReader(path, convert, truncation=False, input_correction=False).read()
 
 
-@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'xml', 'avro'])
+@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'xml', 'parquet', 'avro'])
 def test_member_extensions_are_case_insensitive(tmp_path, extension):
     from zipfile import ZipFile
     from gaiaxpy.input_reader.zip_reader import ZipReader

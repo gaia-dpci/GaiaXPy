@@ -3,19 +3,24 @@
 from os.path import isfile
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .dataframe_reader import DataFrameReader
 from .file_reader import FileParserSelector
 from .hdfs_reader import HDFSReader
+from .input_correction import prepare_corrections, correct_coefficients
 from .list_reader import IterableReader
 from .local_file_reader import LocalFileReader
 from .normalisation import normalise_input_data
 from .query_reader import QueryReader
+from .utils import read_correction_file, get_correction_file_path
 from .zip_reader import ZipReader
+from ..core.custom_errors import InvalidReleaseError
 from ..core.generic_functions import get_function_name
-from ..core.generic_variables import RELEASES
+from ..core.generic_variables import RELEASES, NON_ARCHIVE_FUNCTIONS
 from ..core.release_resolution import is_release_redundant, get_release_from_data
+from ..core.satellite import BANDS
 
 default_extension = 'csv'
 
@@ -24,13 +29,13 @@ class InputReader:
     """Input reading class for a GaiaXPy operation.
 
     Reading is deferred until :meth:`read` is called. Column requirements and file
-    parsers depend on the requested operation. Archive inputs use DR3 by default;
-    local data are checked against any release supplied by the caller.
+    parsers depend on the requested operation. Archive inputs require an explicit
+    release; local data are checked against any release supplied by the caller.
     """
 
-    def __init__(self, content, function, truncation, additional_columns=None, selector=None, disable_info=False,
-                 user=None, password=None, release=None, retrieval_type=None, data_release=None, result_key=None,
-                 archive_server=None, credentials_file=None):
+    def __init__(self, content, function, truncation, input_correction, additional_columns=None, selector=None,
+                 disable_info=False, user=None, password=None, release=None, retrieval_type=None,
+                 data_release=None, result_key=None, archive_server=None, credentials_file=None):
         """Store the input and options used by :meth:`read`.
 
         Args:
@@ -44,6 +49,9 @@ class InputReader:
                 number of basis functions for each source and photometer. When True,
                 this reader includes bp_n_relevant_bases and rp_n_relevant_bases.
                 When False, calculations use all available basis functions.
+            input_correction (bool): Apply the input coefficient correction to DR4
+                data after reading. This correction does not apply to DR3 data and
+                therefore, this data are returned without this correction.
             additional_columns (dict or None): Extra columns to retain, keyed by
                 output name. File mappings specify the input field or nested path.
             selector (object or None): Selection passed to the file parser. DataFrame
@@ -52,9 +60,8 @@ class InputReader:
                 prompts, warnings and errors may still appear.
             user (str or None): Cosmos username for Archive access.
             password (str or None): Cosmos password. Requires a username.
-            release (str or None): Gaia release. Defaults to 'dr3' for
-                ADQL queries and source ID selections, as well as inputs
-                whose release cannot be identified.
+            release (str or None): Gaia release, such as 'dr3' or 'dr4'. Required for
+                ADQL queries and source ID selections.
             retrieval_type (str or None): Override the Archive data product.
             data_release (str or None): Override the Archive data-release label.
             result_key (str or None): Fallback text for locating DataLink results
@@ -66,6 +73,7 @@ class InputReader:
 
         Raises:
             ValueError: additional_columns is not a dictionary.
+            TypeError: input_correction is not a bool.
 
         Notes:
             File access, Archive login and data validation happen during read().
@@ -80,6 +88,9 @@ class InputReader:
         self.content = content
         self.function = function
         self.truncation = truncation
+        if not isinstance(input_correction, bool):
+            raise TypeError(f'input_correction should be a bool, not {type(input_correction).__name__}.')
+        self.input_correction = input_correction
         self.disable_info = disable_info
         self.user = user
         self.password = password
@@ -90,6 +101,60 @@ class InputReader:
         self.result_key = result_key
         self.archive_server = archive_server
         self.applied_correction_files = []
+
+    def correct_data(self, parsed_data):
+        """Apply the requested DR4 coefficient correction and record its file.
+        This correction does not apply to DR3 data.
+
+        Args:
+            parsed_data (pandas.DataFrame): Normalised input containing BP and RP
+                coefficient columns when DR4 correction is enabled.
+
+        Returns:
+            pandas.DataFrame: A copy with corrected coefficient arrays for DR4, or
+            the original DataFrame when correction is disabled or the release is DR3.
+            Missing coefficient arrays remain missing.
+
+        Raises:
+            InvalidReleaseError: Correction is enabled for an unsupported release.
+
+        Notes:
+            The correction-file record is reset on each call. Covariance and other
+            columns are retained without modification.
+        """
+        self.applied_correction_files = []
+        if not self.input_correction:
+            return parsed_data
+
+        release = self.release
+
+        if release == RELEASES.dr3:
+            return parsed_data
+
+        if release != RELEASES.dr4:
+            raise InvalidReleaseError(release)
+
+        corrections_by_band = self._prepare_corrections()
+        corrected_data = parsed_data.copy()
+
+        for xp in BANDS:
+            column = f'{xp}_coefficients'
+            corrected_data[column] = [self._correct_coefficients(
+                coeff, corrections_by_band[xp], xp) for coeff in parsed_data[column]]
+
+        if any(isinstance(coeff, np.ndarray) for xp in BANDS for coeff in parsed_data[f'{xp}_coefficients']):
+            self.applied_correction_files.append(get_correction_file_path())
+        return corrected_data
+
+    @staticmethod
+    def _prepare_corrections():
+        """Read and group the bundled DR4 coefficient corrections by photometer."""
+        return prepare_corrections(read_correction_file())
+
+    @staticmethod
+    def _correct_coefficients(coeff, corrections, xp):
+        """Return corrected coefficients for one photometer, preserving missing data."""
+        return correct_coefficients(coeff, corrections, xp)
 
     def read(self):
         """Read the input, normalise array fields and check the data release.
@@ -102,7 +167,8 @@ class InputReader:
 
         Raises:
             FileNotFoundError: A filename does not identify an existing file.
-            ValueError: The input type is unsupported, the detected and requested releases disagree.
+            ValueError: The input type is unsupported, an Archive release is
+                missing, or the detected and requested releases disagree.
 
         Notes:
             The selected reader may also raise errors for unsupported formats,
@@ -117,6 +183,11 @@ class InputReader:
         selector = self.selector
         release = self.release
         function_name = get_function_name(function)
+        if function_name in NON_ARCHIVE_FUNCTIONS:
+            is_query = (isinstance(content, str) and not isfile(content)
+                        and content.lstrip().lower().startswith('select'))
+            if isinstance(content, (list, tuple)) or is_query:
+                raise ValueError(f"Function '{function_name}' does not support Archive inputs.")
         # Input data directly provided by the user
         if isinstance(content, pd.Series):
             content = pd.DataFrame([content.tolist()], columns=content.index)
@@ -161,17 +232,19 @@ class InputReader:
         parsed_data, extension = reader.read()
         parsed_data = normalise_input_data(parsed_data, function)
         self.release = self.check_releases_match(parsed_data)
+        parsed_data = self.correct_data(parsed_data)
         extension = default_extension if extension is None else extension
         return parsed_data, extension, self.release
 
     @staticmethod
     def _require_archive_release(release) -> str:
-        """Default Archive queries and source ID selections to DR3.
+        """Require an explicit release for an Archive query or source ID selection.
 
-        An explicitly supplied release is passed through without validation.
+        This checks that a value was supplied; it does not validate the release label.
         """
         if release is None:
-            return RELEASES.dr3
+            raise ValueError("The 'release' parameter must be specified when querying the Gaia Archive "
+                             "or providing a list/tuple of source IDs. Use 'dr3' or 'dr4'.")
         return release
 
     def check_releases_match(self, parsed_data):
@@ -187,7 +260,8 @@ class InputReader:
             require a release.
 
         Raises:
-            ValueError: The detected release differs from the supplied release.
+            ValueError: A required release cannot be determined, or the detected
+                release differs from the supplied release.
         """
         detected_release = get_release_from_data(parsed_data, self.function)
         if detected_release is None:
@@ -195,7 +269,8 @@ class InputReader:
                 return self.release
             if self.release:
                 return self.release
-            return RELEASES.dr3
+            raise ValueError("The release could not be determined from the input data. Please provide the "
+                             "'release' parameter ('dr3' or 'dr4').")
         if not self.release:
             return detected_release
         if detected_release != self.release:

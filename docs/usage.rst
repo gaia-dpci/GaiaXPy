@@ -4,12 +4,16 @@ Usage
 .. note::
     This page contains a summary of how GaiaXPy should be used. For details, please consult the available `tutorials <https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html>`_.
 
-GaiaXPy provides tools for working with Gaia DR3 BP/RP mean spectra, including calibration, conversion to sampled spectra, synthetic photometry and plotting.
+GaiaXPy provides tools for working with Gaia BP/RP mean and epoch spectra.
+
+For mean spectra, it supports calibration, conversion to sampled spectra, synthetic photometry, simulation and plotting.
+For epoch spectra, it provides tools to load individual observations, evaluate instrument-response and design matrices,
+and fit source models across observations.
 
 Supporting functions include covariance calculations, Cholesky factorisation, wavelength and pseudo-wavelength conversion.
 
 This page introduces common inputs and outputs for the mean-spectrum tools.
-See :doc:`gaiaxpy` for the full API reference.
+See :doc:`xp_epoch_spectra_usage` for working with epoch spectra, and :doc:`gaiaxpy` for the full API reference.
 
 .. role:: python(code)
    :language: python
@@ -21,11 +25,13 @@ Input data types
 .. note::
     The following information does not apply to the :ref:`plotter <plotter>` functionality.
 
-The mean-spectrum tools accept files, source-ID selections (lists or tuples of integers or integer strings), ADQL queries and `pandas <https://pandas.pydata.org/>`_ DataFrames, as described below.
+The mean-spectrum tools accept files, source-ID selections (lists or tuples of integers or integer strings), ADQL queries and `pandas <https://pandas.pydata.org/>`_ DataFrames, as described below. The simulator accepts a file or DataFrame of sampled fluxes and requires a wavelength sampling array.
+
+For Archive selections and queries, pass ``release="dr3"`` or ``release="dr4"``. For files and DataFrames, the release is inferred when possible; otherwise supply it explicitly. A supplied release must agree with the input. The simulator supports DR4 only.
 
 Files
 -----
-Supported file formats are ``CSV``, ``ECSV``, ``FITS`` and ``XML/VOTable``. GaiaXPy accepts ``.csv.gz``, ``.ecsv.gz``, ``.fits.gz``, ``.xml.gz``, and
+Supported file formats are ``CSV``, ``ECSV``, ``FITS``, ``XML/VOTable``, and ``Parquet``. GaiaXPy accepts ``.csv.gz``, ``.ecsv.gz``, ``.fits.gz``, ``.xml.gz`` and ``.parquet.gz``, and
 ``.zip`` input files as downloaded from the `Gaia Archive <https://archives.esac.esa.int/gaia/>`_ directly. These use the same parsing, column selection, normalisation
 and release validation as uncompressed inputs. Gzip-compressed output is not supported.
 
@@ -33,12 +39,12 @@ The mean-spectrum tools read continuous XP data from the `Gaia Archive <https://
 
 Source-ID lists and tuples
 --------------------------
-The :python:`calibrate`, :python:`convert` and :python:`generate` functions accept lists
+The :python:`calibrate`, :python:`convert`, :python:`generate`, :python:`load_epoch_spectra` and :python:`evaluate_aij` functions accept lists
 or tuples of source IDs supplied as integers, integer strings, or a mixture. String IDs are converted to integers before Archive retrieval.
 
-These functions retrieve the required DR3 data for the selected sources from the Gaia Archive.
+These functions retrieve the required data for the selected sources from the Gaia Archive. Epoch-spectrum retrieval is available for DR4 only.
 
-Cosmos credentials can be supplied using :python:`username` and :python:`password`, or :python:`credentials_file`. Authentication may be requested when needed.
+DR3 and DR4 use the public Gaia Archive and are accessed anonymously by default. To sign in, pass :python:`username` and :python:`password`, or :python:`credentials_file`.
 
 ADQL queries
 ------------
@@ -48,13 +54,13 @@ The same functions accept ADQL queries supplied as strings. Queries must return 
 
     query = "SELECT TOP 100 source_id FROM gaiadr3.gaia_source WHERE has_xp_continuous = 'True'"
 
-This example selects sources with continuous XP spectra.
+This example selects DR3 sources with continuous XP spectra. For epoch-spectrum inputs, see :doc:`xp_epoch_spectra_usage`.
 
-Cosmos credentials can be supplied using :python:`username` and :python:`password`, or :python:`credentials_file`. Authentication may be requested when needed.
+Archive access is anonymous by default. To sign in, pass :python:`username` and :python:`password`, or :python:`credentials_file`. Using ``credentials_file`` is recommended.
 
 DataFrames
 ----------
-DataFrames must contain the columns and array values required by the selected operation. Use ``get_required_columns`` to inspect these requirements; see :doc:`faqs`.
+DataFrames must contain the columns and array values required by the selected operation. Use ``get_required_columns`` to inspect these requirements; see :doc:`faqs`. The simulator requires ``source_id`` and ``flux`` columns, rather than an Archive coefficient table.
 
 Some tools require to have the columns :python:`bp_coefficient_correlations` and :python:`rp_coefficient_correlations`. The data in these two columns will be converted to matrices using the
 function :python:`array_to_symmetric_matrix` if they come as arrays as it happens for the data served from the archive. No changes will be made if the data in these columns already correspond to matrices.
@@ -113,11 +119,11 @@ Storage
 The functions have the option :python:`save_file` which is set to :python:`True` by default.
 
 The output file has the same extension as the input file unless the user chooses a different output format. In the case of elements that do not have an extension like lists and DataFrames, :python:`csv` is used by default.
-The option :python:`output_format` selects ``CSV``, ``ECSV``, ``FITS`` or ``XML/VOTable``.
+The option :python:`output_format` selects ``CSV``, ``ECSV``, ``FITS``, ``Parquet`` or ``XML/VOTable``.
 
-For calibrated and converted sampled spectra, ``CSV`` writes a data file and a separate ``<output_file>_sampling.csv`` file. CSV outputs also save provenance in ``<output_file>_metadata.csv``. Photometry tables do not have a separate sampling file.
+For calibrated and converted sampled spectra, ``CSV`` writes a data file and a separate ``<output_file>_sampling.csv`` file. CSV outputs also save provenance in ``<output_file>_metadata.csv``. Photometry and simulated coefficient tables do not have a separate sampling file.
 
-``ECSV``, ``FITS``, ``XML/VOTable`` embed metadata and, for sampled-spectrum output, the sampling in the main file. Sampled-spectrum Avro output uses a separate ``_sampling.avro`` file.
+``ECSV``, ``FITS``, ``XML/VOTable`` and ``Parquet`` embed metadata and, for sampled-spectrum output, the sampling in the main file. Sampled-spectrum Avro output uses a separate ``_sampling.avro`` file.
 
 .. code-block:: python
 
@@ -143,7 +149,7 @@ If the function accepts a sampling, it has to correspond to a NumPy array and be
 Output metadata
 ---------------
 
-Calibration, conversion and photometry results store provenance and
+Calibration, conversion, photometry and simulation results store provenance and
 relevant paper references in ``data.attrs['gaiaxpy_metadata']``. To read
 it from a saved output, use:
 
@@ -173,8 +179,9 @@ Calibrator
 ----------
 
 :python:`calibrate` returns a DataFrame of calibrated spectra and a NumPy array
-of wavelengths in nm. The default sampling covers 336–1020 nm in 2 nm steps.
-Custom wavelength grids must lie within [330, 1050] nm.
+of wavelengths in nm. The default sampling covers 336–1020 nm in 2 nm steps
+for DR3 and 1 nm steps for DR4. Custom wavelength grids must lie within
+[330, 1050] nm.
 
 The default output file name is ``output_spectra``; use ``output_file`` to
 choose another name. See :ref:`calibrate <calibrate>` for all parameters and
@@ -199,7 +206,7 @@ errors for each selected passband. Fluxes are in ``W nm^-1 m^-2`` for VEGAMAG
 systems and ``W Hz^-1 m^-2`` for AB systems.
 
 Choose photometric systems matching the input release, such as
-``PhotometricSystem.DR3_JKC`` for DR3.
+``PhotometricSystem.DR3_JKC`` for DR3 or ``PhotometricSystem.DR4_JKC`` for DR4.
 Use ``PhotometricSystem.get_available_systems()`` to list the available systems.
 See :ref:`generate <generate>` for all parameters and return values.
 
@@ -230,6 +237,10 @@ provides additional photometric-system files for Gaia DR3. These XML files can
 be downloaded and loaded into GaiaXPy (version ``2.0.0`` or later) to generate synthetic photometry alongside
 the built-in systems.
 
+SVO does not currently provide additional filters for DR4. GaiaXPy supports
+loading user-created DR4 YAML filter files that follow the required format and
+naming convention. Files do not have to come from SVO.
+
 These files contain additional photometric systems from which synthetic photometry can be generated in the same way it is done with the built-in GaiaXPy systems.
 
 A tutorial on how to use this functionality is available in the `Tutorials section <https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html>`_ of the main GaiaXPy webpage.
@@ -248,9 +259,10 @@ To load additional systems:
 
 The argument can be a single filter file or a directory, supplied as ``str`` or
 ``pathlib.Path``. Directory discovery is recursive. Selecting a file loads only
-that file. Supported filenames are ``<system>.gaiaxpy_dr3_<version>.xml``, case-insensitively.
+that file. Supported filenames are ``<system>.gaiaxpy_dr3_<version>.xml`` and
+``<system>.gaiaxpy_dr4_<version>.yaml`` (or ``.yml``), case-insensitively.
 
-Downloaded DR3 XML files and user-created files following this convention
+Legacy downloaded DR3 XML files and user-created files following these conventions
 remain usable without modifications to their contents. Directory discovery warns
 with paths for unrelated files that it ignores. Explicitly selecting an unsupported
 filename, or a filter declaring an unsupported release/format combination, raises
@@ -263,9 +275,9 @@ can be loaded together. For example, these files may coexist:
 
 .. code-block:: text
 
-    Example.gaiaxpy_dr3_v1.xml
-    Example.gaiaxpy_dr3_v2.xml
-    Other.gaiaxpy_dr3_v7.xml
+    Example.gaiaxpy_dr4_v1.yaml
+    Example.gaiaxpy_dr4_v2.yaml
+    Other.gaiaxpy_dr4_v7.yaml
 
 Select each version explicitly:
 
@@ -274,14 +286,14 @@ Select each version explicitly:
     from gaiaxpy import generate
 
     load_additional_systems('/path/to/filters')
-    systems = [PhotometricSystem.USER_DR3_Example_v1,
-               PhotometricSystem.USER_DR3_Example_v2]
+    systems = [PhotometricSystem.USER_DR4_Example_v1,
+               PhotometricSystem.USER_DR4_Example_v2]
     photometry = generate(input_data, photometric_system=systems, save_file=False)
 
 Additional-system identifiers and photometry column labels always include the
 version, even when only one version is loaded. There are no unversioned aliases. For a band ``G``, the example
-produces distinct columns such as ``USER_DR3_Example_v1_flux_G`` and
-``USER_DR3_Example_v2_flux_G``. Use ``get_available_systems()`` to see the
+produces distinct columns such as ``USER_DR4_Example_v1_flux_G`` and
+``USER_DR4_Example_v2_flux_G``. Use ``get_available_systems()`` to see the
 filter names.
 
 References imported by other modules see the same updated selection. Existing
@@ -298,7 +310,7 @@ Filter versions and optional metadata
 filters use their embedded metadata; their versions are independent of the
 GaiaXPy package version.
 
-DR3 XML files without a metadata block remain supported.
+Legacy DR3 XML files and DR4 YAML files without a metadata block remain supported.
 Their versions come from their filenames, and ``get_metadata()`` returns an empty
 dictionary. Conflicting or malformed metadata causes the complete load to fail
 before replacing the previous selection.
@@ -306,6 +318,26 @@ before replacing the previous selection.
 For user-created files, the user assigns the version to identify their own
 configuration as part of the file name; it does not imply an official Gaia
 or SVO release.
+
+---------
+Simulator
+---------
+
+The :python:`simulate` function accepts sampled flux spectra in a file or
+DataFrame, together with their wavelength grid in nm. It returns a coefficient
+table and the supplied sampling. It supports DR4 only.
+
+.. code-block:: python
+
+    import numpy as np
+    from gaiaxpy import simulate
+
+    coefficients, sampling = simulate(
+        'input_flux_spectra.csv', sampling=np.arange(300., 1201.), save_file=False)
+
+Each input row needs a unique ``source_id`` and a ``flux`` array in ``W nm^-1 m^-2``
+matching the supplied grid. See :doc:`gaiaxpy.simulator` for the model-ensemble
+errors, output correction and full argument descriptions.
 
 .. _plotter:
 

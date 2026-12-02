@@ -7,7 +7,7 @@ General description
 GaiaXPy is a Python library to facilitate handling Gaia BP/RP spectra as distributed from the `Gaia Archive <https://gea.esac.esa.int/archive/>`_.
 
 BP/RP (often shortened as XP) spectra became available for the first time in Gaia Data Release 3 (DR3).
-DR3 provides source **mean spectra**, generated from multiple observations of the same object. This version of GaiaXPy supports DR3 mean-spectrum processing.
+DR3 provides source **mean spectra**, generated from multiple observations of the same object. This version of GaiaXPy supports DR3 and DR4 mean-spectrum processing. Epoch-spectrum tools are described separately in :doc:`xp_epoch_spectra_usage`.
 
 Two reference systems are defined by the data processing:
 
@@ -32,6 +32,7 @@ GaiaXPy provides the following tools:
 - **Conversion** of mean spectra from a continuous representation to a sampled spectrum, optionally on a user-defined grid of positions. The output spectrum will be in the internal system (if an absolute spectrum is required, please use the Calibration functionality).
 - **Generation** of synthetic photometry in bands that are covered by the BP/RP wavelength range. Several sets of filters are included in the package.
 
+- **Simulation** of DR4 BP/RP coefficients from an input sampled flux spectrum, using the bundled instrument-model ensemble.
 - **Plotting** of sampled spectra returned by calibration and conversion.
 
 See :doc:`usage` for examples and :doc:`gaiaxpy` for the API reference.

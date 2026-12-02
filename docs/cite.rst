@@ -5,7 +5,10 @@ If you use GaiaXPy in your research, cite the DOI for the software release. The 
 
 For DR3 synthetic photometry, also cite `Gaia Collaboration, Montegriffo et al. (2023), A&A, 674, A33 <https://doi.org/10.1051/0004-6361/202243709>`_.
 
-Further references will be added to this section, including a citation for the GaiaXPy paper.
+The list of papers to cite will be updated. The complete list of **DR4 papers** can be found `here <https://www.cosmos.esa.int/web/gaia/dr4-papers>`_.
+
+Further references will be added to this section, including a citation for the GaiaXPy paper, which is in preparation
+(**Ruz-Mieres et al. (2026), GaiaXPy: a Python package for Gaia XP spectra.**)
 
 Identify the version and scientific references
 ----------------------------------------------

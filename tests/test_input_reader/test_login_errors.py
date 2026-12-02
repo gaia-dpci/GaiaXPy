@@ -39,7 +39,7 @@ def astroquery_client(mocker):
 def reader(quiet=True, credentials_file=None):
     return ArchiveReader(convert, False, None if credentials_file else 'user',
                          None if credentials_file else 'wrong-secret', credentials_file=credentials_file,
-                         release=RELEASES.dr3, disable_info=quiet)
+                         release=RELEASES.dr4, disable_info=quiet)
 
 
 @pytest.mark.parametrize('quiet', [False, True])
@@ -159,6 +159,15 @@ def test_no_session_cookie_uses_generic_failure_without_claiming_http_status(ast
     assert 'credentials_file' not in str(error.value)
 
 
+def test_missing_password_still_explains_how_to_sign_in(mocker):
+    mocker.patch('gaiaxpy.input_reader.authentication._can_prompt', return_value=False)
+    archive = ArchiveReader(convert, False, 'user', None, release=RELEASES.dr4, disable_info=True)
+    with pytest.raises(ArchiveAuthenticationError) as error:
+        archive._login(SimpleNamespace())
+    assert 'credentials_file' in str(error.value)
+    assert 'hidden prompt' in str(error.value)
+
+
 def test_existing_instance_response_checker_is_restored(astroquery_client, mocker):
     client, tap, data = astroquery_client
     original = mocker.patch.object(tap, 'check_launch_response_status', wraps=tap.check_launch_response_status)
@@ -188,9 +197,9 @@ def test_login_failure_stops_list_and_query_retrieval(astroquery_client, mocker,
     download = mocker.patch.object(client, 'load_data')
     archive = (QueryReader('select source_id from example', convert, False, user='user',
                            password='wrong-secret',
-                           release=RELEASES.dr3, disable_info=True) if query else
+                           release=RELEASES.dr4, disable_info=True) if query else
                IterableReader([123], convert, False, 'user', 'wrong-secret',
-                              release=RELEASES.dr3, disable_info=True))
+                              release=RELEASES.dr4, disable_info=True))
     with pytest.raises(ArchiveAuthenticationError, match='HTTP 401'):
         archive.read()
     query_request.assert_not_called()

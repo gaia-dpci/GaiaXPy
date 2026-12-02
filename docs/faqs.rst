@@ -1,6 +1,12 @@
 FAQs
 ====
 
+How can I obtain the calibration library file required to work with epoch spectra?
+---------------------------------------------------------------------------------
+
+The calibration library file is available on the `Gaia Cosmos website <https://www.cosmos.esa.int/web/gaia>`_, where
+it is listed as **Auxiliary file with PhotPipe calibrations**. A direct download link will be provided here once available.
+
 How can I ask a question or provide feedback?
 ---------------------------------------------
 
@@ -46,7 +52,7 @@ You can also pass the function itself to ``get_required_columns`` instead of jus
     print(requirements.required)
     print(requirements.conditional)
 
-For calibration, conversion and generation, use the Archive coefficient-column names and provide the required error information. When ``truncation=True``, the per-source ``bp_n_relevant_bases`` and ``rp_n_relevant_bases`` counts are required.
+For calibration, conversion and generation, use the Archive coefficient-column names and provide the required error information. When ``truncation=True``, the per-source ``bp_n_relevant_bases`` and ``rp_n_relevant_bases`` counts are required. The simulator instead requires ``source_id`` and ``flux``.
 
 This will also be described in the tutorials. Access the tutorials `here <https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html>`_.
 

@@ -7,8 +7,9 @@ from gaiaxpy.core.version import __version__
 from .archive_reader import ArchiveReader
 from .dataframe_reader import DataFrameReader
 from .source_ids import validate_source_ids
-from ..core.custom_errors import SelectorNotImplementedError
+from ..core.custom_errors import SelectorNotImplementedError, ReleaseNotAvailableError
 from ..core.generic_functions import get_function_name
+from ..core.generic_variables import RELEASES, NON_ARCHIVE_FUNCTIONS
 
 not_supported_functions = ['apply_colour_equation']
 
@@ -113,17 +114,20 @@ class QueryReader(ArchiveReader):
         Raises:
             ValueError: The operation rejects ADQL, no source ID column is found,
                 or no matching spectrum product is returned.
+            ReleaseNotAvailableError: The operation is unavailable for DR4 Archive
+                input, for example, coefficients simulation.
 
         Notes:
             Query, login, network and data-validation errors are passed back to the
             caller. Only source IDs from the query result are used for retrieval.
         """
+        if self.release == RELEASES.dr4 and get_function_name(self.function) in NON_ARCHIVE_FUNCTIONS:
+            raise ReleaseNotAvailableError(self.release)
         query = self.content
         query = self._add_marker(query, _comment)
         function_name = get_function_name(self.function)
         if function_name in not_supported_functions:
             raise ValueError(f'Function {function_name} does not accept ADQL queries.')
-        # Connect to geapre
         gaia = self._get_archive_client()
         # ADQL query
         self.show_info_msg(message='Running Archive query...')

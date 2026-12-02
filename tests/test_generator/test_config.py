@@ -77,3 +77,12 @@ def test_public_get_offsets_dr3(system_name, expected_offsets):
     assert isinstance(offsets, np.ndarray)
     assert offsets.shape == (len(system.get_bands()),)
     npt.assert_array_equal(offsets, expected_offsets)
+
+
+@pytest.mark.parametrize('system', [pytest.param(system, id=name) for name, system in
+                                    PhotometricSystem.__members__.items() if name.startswith('DR4_')])
+def test_get_offsets_dr4_are_zero_for_each_passband(system):
+    offsets = system.get_offsets()
+    assert isinstance(offsets, np.ndarray)
+    assert offsets.shape == (len(system.get_bands()),)
+    npt.assert_array_equal(offsets, np.zeros(len(system.get_bands())))

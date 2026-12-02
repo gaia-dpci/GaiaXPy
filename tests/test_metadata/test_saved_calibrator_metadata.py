@@ -1,8 +1,10 @@
 import copy
 import csv
+import json
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 from astropy.io import fits
 from astropy.io.votable import parse_single_table
@@ -10,22 +12,20 @@ from astropy.table import Table
 from fastavro import reader
 
 from gaiaxpy.calibrator.calibrator import _calibrate
-from gaiaxpy.core.custom_errors import InvalidReleaseError
 from gaiaxpy.core.generic_functions import str_to_array
 from gaiaxpy.core.generic_variables import VALID_EXTENSIONS, RELEASES
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.output import read_output_metadata
 from gaiaxpy.output.metadata import FITS_METADATA_KEY
 from gaiaxpy.output.sampled_spectra_data import SampledSpectraData
-from tests.files.continuous import dr3_mean_spectra_csv_file
+from tests.files.continuous import dr3_mean_spectra_csv_file, dr4_spectra_sample
 
 
 def read_values(path, extension):
     """Read numerical content with existing parsers or the format's native reader."""
     if extension == 'csv':
-        return pd.read_csv(path,
-                           converters={name: str_to_array for name in ('flux', 'flux_error', 'correlation')},
-                           **CSV_FLOAT_PRECISION_KWARGS)
+        return pd.read_csv(path, **CSV_FLOAT_PRECISION_KWARGS,
+                           converters={name: str_to_array for name in ('flux', 'flux_error', 'correlation')})
     if extension in ('ecsv', 'fits'):
         # Default-grid correlation arrays exceed Python csv's 128 KiB field limit.
         previous_limit = csv.field_size_limit()
@@ -36,6 +36,8 @@ def read_values(path, extension):
             csv.field_size_limit(previous_limit)
     elif extension == 'xml':
         table = parse_single_table(path).to_table(use_names_over_ids=True)
+    elif extension == 'parquet':
+        return pd.read_parquet(path)
     else:
         with path.open('rb') as stream:
             records = list(reader(stream))
@@ -48,13 +50,11 @@ def read_values(path, extension):
 
 
 @pytest.fixture(params=RELEASES)
-def calibrated(request):
+def calibrated(request, anonymised_dr4_solution_id):
     release = request.param
-    if release == RELEASES.dr3:
-        path = dr3_mean_spectra_csv_file
-        output, sampling = _calibrate(path, sampling=None, with_correlation=True, save_file=False, disable_info=True)
-    else:
-        raise InvalidReleaseError(release)
+    path = dr3_mean_spectra_csv_file if release == RELEASES.dr3 else dr4_spectra_sample
+    output, sampling = _calibrate(path, sampling=np.array([400., 600., 800.]) if release == RELEASES.dr4 else None,
+                                  with_correlation=True, save_file=False, disable_info=True)
     # Long descriptions and Unicode must survive FITS CONTINUE cards and XML escaping.
     output.attrs['gaiaxpy_metadata']['configuration_files'][0]['metadata']['description'] += (
             ' Unicode: α, é. Quotes: "example"; symbols: & < >. ' * 100)
@@ -81,6 +81,10 @@ def test_all_formats_preserve_complete_metadata_and_values(tmp_path, calibrated,
         for actual, expected in zip(restored[name], output[name]):
             # Existing FITS/XML writers use float32 for flux_error.
             np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=0., equal_nan=True)
+    if extension == 'parquet':
+        schema = pq.read_schema(path).metadata
+        assert b'gaiaxpy_metadata' in schema
+        assert 'gaiaxpy_metadata' not in json.loads(schema[b'pandas']).get('attributes', {})
 
 
 @pytest.mark.parametrize('extension', VALID_EXTENSIONS)
@@ -150,6 +154,10 @@ def test_present_invalid_metadata_is_not_treated_as_missing(tmp_path, extension)
         fits.PrimaryHDU(header=fits.Header({FITS_METADATA_KEY: 'null'})).writeto(path)
     elif extension == 'xml':
         path.write_text('<VOTABLE><RESOURCE><TABLE><PARAM name="gaiaxpy_metadata"/></TABLE></RESOURCE></VOTABLE>')
+    elif extension == 'parquet':
+        import pyarrow as pa
+        table = pa.table({'source_id': [1]}).replace_schema_metadata({b'gaiaxpy_metadata': b'null'})
+        pq.write_table(table, path)
     else:
         from fastavro import writer
         schema = {'type': 'record', 'name': 'Test', 'fields': [{'name': 'source_id', 'type': 'long'}]}

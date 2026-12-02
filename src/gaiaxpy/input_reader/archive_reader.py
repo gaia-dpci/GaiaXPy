@@ -5,7 +5,7 @@ from requests.exceptions import HTTPError
 
 from gaiaxpy.core.generic_functions import get_function_name
 from gaiaxpy.core.input_validator import check_column_overwrite
-from gaiaxpy.core.server import get_retrieval_type_for_archive, get_server_for_archive
+from gaiaxpy.core.server import get_mean_spec_retrieval_type_for_archive, get_server_for_archive
 from gaiaxpy.input_reader.archive_output import archive_output, import_gaia_class
 from gaiaxpy.input_reader.authentication import prepare_login_arguments, verify_login, login_error
 from gaiaxpy.input_reader.login_response import capture_login_response
@@ -41,8 +41,7 @@ class ArchiveReader:
             columns. Columns used internally by GaiaXPy cannot be renamed or
             replaced through this mapping.
             disable_info (bool): Suppress routine status messages and Archive logs.
-            release (str or None): Release used to select the default Archive server
-                and data product.
+            release (str or None): Release used to select the default data product.
             retrieval_type (str or None): Override the DataLink product type.
             data_release (str or None): Override the Archive data-release label.
             result_key (str or None): Fallback substring for DataLink result keys.
@@ -51,8 +50,9 @@ class ArchiveReader:
                 used instead of user and password.
 
         Notes:
-            Credentials are validated when the client is created, before contacting
-            the server. An available interactive session may be used for login.
+            Requests are anonymous by default. Supplied credentials are validated
+            before contacting the server. A username without a password prompts
+            for a password in an interactive session.
         """
         self.function = function
         self.truncation = truncation
@@ -79,7 +79,7 @@ class ArchiveReader:
             self.requested_columns = self.required_columns + [c for c in self.additional_columns.keys() if c not in
                                                               self.required_columns]
         self.release = release
-        self.retrieval_type = retrieval_type or get_retrieval_type_for_archive(release)
+        self.retrieval_type = retrieval_type or get_mean_spec_retrieval_type_for_archive(release)
         self.data_release = data_release
         self.result_key = result_key
         self.archive_server = archive_server
@@ -163,8 +163,8 @@ class ArchiveReader:
         return pd.concat(frames, ignore_index=True)
 
     def _get_archive_server(self):
-        """Return the server override or the default server for the release."""
-        return self.archive_server or get_server_for_archive(self.release)
+        """Return the server override or the public Gaia Archive server."""
+        return self.archive_server or get_server_for_archive()
 
     def show_info_msg(self, done=False, message=None):
         """Update the current status line unless routine messages are disabled.

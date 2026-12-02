@@ -3,8 +3,6 @@ Index
 
 |License|
 
-**GaiaXPy version:** 2.2.0
-
 .. |License| image:: https://img.shields.io/badge/License-BSD_3--Clause-blue.svg
    :target: https://opensource.org/licenses/BSD-3-Clause
 
@@ -36,8 +34,12 @@ Package overview
      - Discover and select built-in and additional photometric filters.
    * - Plotter
      - Subpackage to plot the output of some of the tools.
+   * - Simulator
+     - Simulate DR4 XP coefficients from sampled flux spectra.
    * - Spectrum
      - Implementation of different types of spectra.
+   * - XP epoch spectra
+     - Tools for loading and fitting partially calibrated Gaia XP epoch spectra.
 
 Contents
 ========
@@ -49,6 +51,7 @@ Contents
    description
    installation
    usage
+   xp_epoch_spectra_usage
    Tutorials <https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html>
    faqs
    support

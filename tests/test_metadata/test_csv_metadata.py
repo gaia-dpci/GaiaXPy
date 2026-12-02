@@ -8,15 +8,16 @@ import pandas as pd
 import pytest
 
 from gaiaxpy.output import read_output_metadata
+from gaiaxpy.output.continuous_spectra_data import ContinuousSpectraData
 from gaiaxpy.output.photometry_data import PhotometryData
 from gaiaxpy.output.sampled_spectra_data import SampledSpectraData
 
 
-@pytest.fixture(params=['photometry', 'sampled'])
+@pytest.fixture(params=['photometry', 'sampled', 'simulator'])
 def output(request):
     frame = pd.DataFrame({'source_id': [5853498713190525696, 5762406957886626816], 'value': [1.25, 2.5]})
     frame.attrs['gaiaxpy_metadata'] = {
-        'schema_version': 1, 'gaiaxpy_version': 'test', 'data_release': 'dr3',
+        'schema_version': 1, 'gaiaxpy_version': 'test', 'data_release': 'dr4',
         'description': 'α, é; quotes "example"\nsecond line # retained',
         'configuration_files': [{'file': 'Example.yaml', 'metadata': {'version': '1'}}],
         'enabled': True, 'missing': None, 'empty': {}, 'bands': ['G', 'BP'], 'numeric_label': '001'}
@@ -25,6 +26,7 @@ def output(request):
     if request.param == 'sampled':
         frame['flux'] = [np.array([1., 2.]), np.array([3., 4.])]
         return SampledSpectraData(frame, np.array([500., 600.]))
+    return ContinuousSpectraData(frame)
 
 
 def save(output, tmp_path):

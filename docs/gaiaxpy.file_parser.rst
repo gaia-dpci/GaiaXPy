@@ -11,6 +11,11 @@ File parser
    :undoc-members:
    :show-inheritance:
 
+.. automodule:: gaiaxpy.file_parser.parse_external
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 .. automodule:: gaiaxpy.file_parser.parse_generic
    :members:
    :undoc-members:

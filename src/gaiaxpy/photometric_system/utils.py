@@ -62,7 +62,7 @@ def _get_built_in_systems_base_names(release=None) -> list:
     """Read non-empty base names from the release's bundled available-systems file.
 
     Args:
-        release (str): Release label such as 'dr3', ignoring case.
+        release (str): Release label such as 'dr3' or 'dr4', ignoring case.
             A string is required despite the None default.
 
     Returns:
@@ -78,6 +78,11 @@ def _is_dr3_builtin_system(system):
     return system in _get_built_in_systems_base_names(release=RELEASES.dr3)
 
 
+def _is_dr4_builtin_system(system):
+    """Return whether the exact base name appears in the bundled DR4 list."""
+    return system in _get_built_in_systems_base_names(release=RELEASES.dr4)
+
+
 def _get_system_label(name):
     """Build a photometry column label from a base system name.
 
@@ -90,4 +95,4 @@ def _get_system_label(name):
         """Replace underscores with word boundaries and join capitalised words."""
         return capwords(word.replace("_", " ")).replace(" ", "")
 
-    return snake_to_pascal(name) if _is_dr3_builtin_system(name) else name
+    return snake_to_pascal(name) if (_is_dr3_builtin_system(name) or _is_dr4_builtin_system(name)) else name

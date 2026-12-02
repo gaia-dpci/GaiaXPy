@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from gaiaxpy import PhotometricSystem
+from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.input_validator import validate_explicit_save_options
 
 
@@ -13,7 +14,12 @@ from gaiaxpy.core.input_validator import validate_explicit_save_options
     ('calibrator.calibrator', 'calibrate', (), {'sampling': np.array([400., 1100., 1200.])}, 'between 330 and 1050'),
     ('calibrator.calibrator', 'calibrate', (), {'sampling': np.array([])}, 'non-empty one-dimensional array'),
     ('converter.converter', 'convert', (), {'sampling': np.array(2.)}, 'non-empty one-dimensional array'),
-    ('calibrator.calibrator', 'calibrate', (), {'basis_type': 'unknown'}, 'Basis type')
+    ('simulator.simulator', 'simulate', (np.array([]),), {}, 'non-empty one-dimensional array'),
+    ('calibrator.calibrator', 'calibrate', (), {'basis_type': 'unknown'}, 'Basis type'),
+    ('calibrator.calibrator', 'calibrate', (), {'basis_type': 'smooth'}, 'providing a sampling'),
+    ('calibrator.calibrator', 'calibrate', (),
+     {'basis_type': 'smooth', 'sampling': np.array([400., 500.]), 'release': RELEASES.dr3}, 'Only the'),
+    ('generator.generator', 'generate', (PhotometricSystem.DR4_DES,), {'release': RELEASES.dr3}, 'does not match'),
 ])
 def test_invalid_processing_options_fail_before_reading(module, operation, args, options, message, mocker):
     module = import_module(f'gaiaxpy.{module}')
@@ -26,8 +32,9 @@ def test_invalid_processing_options_fail_before_reading(module, operation, args,
 @pytest.mark.parametrize('module, operation, reader_name, args, options', [
     ('calibrator.calibrator', 'calibrate', 'InputReader', (), {}),
     ('converter.converter', 'convert', 'InputReader', (), {}),
-    ('generator.generator', 'generate', 'InputReader', (PhotometricSystem.DR3_DECam,), {}),
-    ('error_correction.error_corrector', 'apply_error_correction', 'InputReader', (), {'release': 'dr3'}),
+    ('generator.generator', 'generate', 'InputReader', (PhotometricSystem.DR4_DES,), {}),
+    ('simulator.simulator', 'simulate', 'InputReader', (np.array([400., 500.]),), {}),
+    ('error_correction.error_corrector', 'apply_error_correction', 'InputReader', (), {'release': 'dr4'}),
     ('colour_equation.xp_filter_system_colour_equation', 'apply_colour_equation', 'DataFrameReader', (), {}),
 ])
 @pytest.mark.parametrize('invalid, message', [

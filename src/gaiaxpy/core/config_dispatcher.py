@@ -6,9 +6,11 @@ import numpy as np
 from yaml import safe_load
 
 from gaiaxpy.config.paths import config_path
+from gaiaxpy.core.custom_errors import InvalidReleaseError
 from gaiaxpy.core.generic_functions import format_list_to_str_msg
-from gaiaxpy.core.generic_variables import RELEASES, ALLOWED_MODELS, DEFAULT_MODELS, ModelPair, INV_BASIS_TYPES
-from gaiaxpy.core.release_resolution import get_release_from_data
+from gaiaxpy.core.generic_variables import (RELEASES, ALLOWED_MODELS, DEFAULT_MODELS, ModelPair, INV_BASIS_TYPES,
+                                            DR4_INV_BASIS_MODELS)
+from gaiaxpy.core.release_resolution import parse_release, get_release_from_data
 from gaiaxpy.core.satellite import BANDS
 from gaiaxpy.photometric_system.utils import _get_system_label
 
@@ -57,15 +59,17 @@ class ConfigDispatcher:
         if release is not None and not isinstance(release, str):
             raise TypeError("'release' must be of type 'str'.")
 
-    def verify_data_release(self, parsed_input_data, release='dr3'):
+    def verify_data_release(self, parsed_input_data, release):
+        release = parse_release(release)
         if parsed_input_data is not None:
             computed_release = get_release_from_data(parsed_input_data, self.function)
-            if computed_release is not None and computed_release != RELEASES.dr3:
-                raise ValueError("The input data appears to belong to a data release "
-                                 "not supported by this version of GaiaXPy. "
-                                 "Only Gaia DR3 data is supported.")
-
-        return RELEASES.dr3
+            if computed_release is None:
+                return release
+            if computed_release != release:
+                raise ValueError("The input data appears to belong to a different data release than the selected one. "
+                                 "Specify the correct release with the 'release' parameter ('dr3' or 'dr4').")
+            return computed_release
+        return release
 
 
 class CalibratorDispatcher(ConfigDispatcher):
@@ -149,8 +153,11 @@ class CalibratorDispatcher(ConfigDispatcher):
         for band, model in zip(BANDS, [model_pair.bp_model, model_pair.rp_model]):
             files_dict[band] = {}
             for kind in kinds:
-                filename = config_dict['generic'].replace('{xp}', band).replace('{model}', model).replace('{kind}',
-                                                                                                          kind)
+                if release == RELEASES.dr4 and basis_type != INV_BASIS_TYPES.basic:
+                    filename = f'{DR4_INV_BASIS_MODELS[basis_type][band]}_{kind}.npz'
+                else:
+                    filename = config_dict['generic'].replace(
+                        '{xp}', band).replace('{model}', model).replace('{kind}', kind)
                 __file = config_path / config_dict['path'] / filename
                 if not isfile(__file):
                     raise FileNotFoundError(f'File {__file} does not exist.')
@@ -201,7 +208,7 @@ class GeneratorDispatcher(ConfigDispatcher):
         return release, cd
 
     def build(self, **kwargs):
-        allowed_keys = {'bp_model', 'rp_model', 'systems', 'parsed_input_data', 'release'}
+        allowed_keys = {'bp_model', 'rp_model', 'systems', 'parsed_input_data', 'release', 'c5ppv_version'}
         for key in kwargs:
             if key not in allowed_keys:
                 raise TypeError(f"Unexpected keyword argument '{key}'")
@@ -210,6 +217,7 @@ class GeneratorDispatcher(ConfigDispatcher):
         rp_model = kwargs['rp_model']
         release = kwargs.get('release')
         systems = kwargs.get('systems')
+        c5ppv_version = kwargs.get('c5ppv_version')
         computed_release, config_dict = self.resolve(parsed_input_data=parsed_input_data, release=release,
                                                      photsystem=systems is not None, systems=systems)
         if systems:
@@ -219,10 +227,34 @@ class GeneratorDispatcher(ConfigDispatcher):
                 if computed_release == RELEASES.dr3:
                     return self.build_photsystem_dr3(config_dict=config_dict, systems=systems, bp_model=bp_model,
                                                      rp_model=rp_model)
+                elif computed_release == RELEASES.dr4:
+                    return self.build_photsystem_dr4(config_dict=config_dict, systems=systems,
+                                                     c5ppv_version=c5ppv_version)
                 else:
                     raise ValueError(f'Release {computed_release} not implemented.')
         else:
             return self.build_xpfilter(config_dict=config_dict, bp_model=bp_model, rp_model=rp_model)
+
+    @staticmethod
+    def build_photsystem_dr4(config_dict, systems, c5ppv_version=None):
+        label = [_get_system_label(system) if isinstance(system, str) else system.get_system_label() for system
+                 in systems][0]
+        base_path = config_path / config_dict['path']
+        versioned_systems = config_dict.get('c5ppv_systems', [])
+        if label in versioned_systems:
+            version = c5ppv_version or config_dict['default_c5ppv']
+            version = version.lower()
+            if version not in {'c5ppv200', 'c5ppv221'}:
+                raise ValueError(f'Unsupported C5PPV filter version: {version}')
+            if version == 'c5ppv200':
+                base_path = config_path / config_dict['c5ppv200_path']
+        elif c5ppv_version is not None:
+            raise ValueError(f'C5PPV filter version can only be selected for {versioned_systems}; got {label}.')
+        file = base_path / config_dict['filter'].replace('{system}', label)
+        if isfile(file):
+            return file
+        else:
+            raise ValueError(f'File {file} for system {label} not found.')
 
     @staticmethod
     def build_photsystem_dr3(config_dict, systems, bp_model, rp_model):
@@ -262,6 +294,33 @@ class ErrorCorrectorDispatcher(ConfigDispatcher):
     def build_system(self, release, system):
         correction_path, generic_system_file = self.resolve(release)
         return config_path / correction_path / generic_system_file.replace('{system}', system)
+
+
+class SimulatorDispatcher(ConfigDispatcher):
+
+    def __init__(self):
+        super().__init__()
+        self.config = Config().get()['simulator']
+
+    def build(self, release):
+        if (release is None) or (release is not None and release not in RELEASES):
+            raise InvalidReleaseError(release)
+        files_dict = {'model': {}}
+        config_dict = self.config.get(release)
+        if config_dict:
+            # Get ext lsf bases file
+            ext_bases_dict = config_dict['ext_bases']
+            files_dict['ext_bases'] = config_path / ext_bases_dict['path'] / ext_bases_dict['file']
+            # Get basis config file
+            basis_dict = config_dict['basis_config']
+            files_dict['basis_config'] = config_path / basis_dict['path'] / basis_dict['file']
+            # Get model files
+            models_dict = config_dict['model']
+            for band in BANDS:
+                files_dict['model'][band] = config_path / models_dict['path'] / models_dict[band]
+        else:
+            raise ValueError('There is a problem finding the configuration file.')
+        return files_dict
 
 
 # Load once

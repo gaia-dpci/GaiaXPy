@@ -4,8 +4,14 @@ Recognised spectrum array fields are handled by normalisation instead.
 """
 
 import numpy as np
+import pandas as pd
+from packaging.version import Version
 
 from gaiaxpy.core.generic_functions import str_to_array
+
+# Avoid warning, false positive
+if Version(pd.__version__) < Version('3.0'):
+    pd.options.mode.chained_assignment = None
 
 
 class DataFrameStringArrayReader:

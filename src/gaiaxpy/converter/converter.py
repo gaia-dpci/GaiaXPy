@@ -1,8 +1,9 @@
 """Evaluate internally calibrated BP/RP mean spectra on a pseudo-wavelength grid.
 
-The converter reads continuous coefficients, and validates their Gaia release.
-BP and RP remain separate; flux and flux-error arrays use electrons per second.
-Output includes correlations between samples when requested.
+The converter reads continuous coefficients, resolves their Gaia release and
+applies the requested DR4 input correction before sampling. BP and RP remain
+separate; flux and flux-error arrays use electrons per second. Output includes
+correlations between samples when requested.
 """
 from itertools import chain
 from pathlib import Path
@@ -30,7 +31,7 @@ __FUNCTION_KEY = 'converter'
 
 def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", str],
             sampling: Optional[np.ndarray] = np.linspace(0, 60, 600), truncation: bool = False,
-            with_correlation: bool = False, output_path: Union[Path, str] = '.',
+            input_correction: bool = True, with_correlation: bool = False, output_path: Union[Path, str] = '.',
             output_file: str = 'output_spectra', output_format: str = None, save_file: bool = True,
             username: str = None, password: str = None, credentials_file: str | Path = None,
             release: str | None = None, *, disable_info: bool = False, overwrite="yes") -> Tuple[
@@ -43,7 +44,7 @@ def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", 
             a single spectrum row as a Series, a list or tuple
             of source IDs supplied as integers or integer strings, or an ADQL query.
             Supported file formats are
-            CSV, ECSV, FITS and XML/VOTable, including supported gzip
+            CSV, ECSV, FITS, XML/VOTable and Parquet, including supported gzip
             inputs and Archive ZIP files. Source-ID selections and queries
             retrieve spectra from the Archive.
         sampling (numpy.ndarray): Non-empty, one-dimensional array of sorted
@@ -55,13 +56,15 @@ def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", 
             functions for BP and rp_n_relevant_bases for RP, using the counts
             in that source's input row. When False, use all available basis
             functions. Non-positive counts leave that photometer untruncated.
+        input_correction (bool): Apply the bundled input coefficient correction
+            to DR4 spectra before sampling. This correction does not apply to DR3.
         with_correlation (bool): Add correlations between samples and the input
             solution's standard_deviation value to each output row.
         output_path (str or pathlib.Path): Destination directory when saving.
             Missing directories are created by the selected writer.
         output_file (str): Output filename stem without an extension. The default
             is 'output_spectra'.
-        output_format (str or None): 'csv', 'ecsv', 'fits' or 'xml'
+        output_format (str or None): 'csv', 'ecsv', 'fits', 'parquet' or 'xml'
             (VOTable), ignoring case and an initial dot. If omitted, use the
             underlying input format; for example, .csv.gz input selects CSV output.
             DataFrame and Archive inputs default to CSV.
@@ -79,8 +82,10 @@ def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", 
             and password on separate lines. Cannot be combined with username
             or password. Without supplied credentials, the Archive reader may
             request an interactive login when authentication is needed.
-        release (str or None): Gaia release. Defaults to 'dr3' when not specified.
-            When identifiable, the input release must match the selected release.
+        release (str or None): 'dr3' or 'dr4'. Required for source-ID selections
+            and ADQL queries. For files and DataFrames, infer it from the data
+            when possible; otherwise supply it explicitly. A supplied release
+            must match the detected release.
         disable_info (bool): Suppress routine reading, progress and saving
             messages, including Archive information. Warnings, errors and
             required login prompts remain visible.
@@ -98,9 +103,10 @@ def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", 
         correction status.
 
     Raises:
-        TypeError: sampling is not a NumPy array, or a source-ID selection contains invalid types.
+        TypeError: sampling is not a NumPy array, input_correction is not a bool,
+            or a source-ID selection contains invalid types.
         ValueError: The sampling is empty, unsorted or outside the supported
-            range; the input release disagrees
+            range; a required release is missing; the input release disagrees
             with the requested release; or coefficient and basis dimensions differ.
         InvalidReleaseError: A supplied release label is not recognised.
         FileNotFoundError: A supplied local filename does not exist.
@@ -112,21 +118,21 @@ def convert(input_object: Union[list, tuple, Path, "pd.DataFrame", "pd.Series", 
         does not distribute Avro files.
 
         CSV saving writes <output_file>.csv, <output_file>_sampling.csv and
-        <output_file>_metadata.csv. ECSV, FITS and XML/VOTable embed
+        <output_file>_metadata.csv. ECSV, FITS, XML/VOTable and Parquet embed
         the sampling and metadata in the main output. Existing output files
         are overwritten by default. Input-reading, Archive-access and file-writing errors
         are reported to the caller by the relevant reader or writer.
     """
     overwrite = validate_overwrite(overwrite)
     return _convert(input_object=input_object, sampling=sampling, truncation=truncation,
-                    with_correlation=with_correlation, output_path=output_path,
+                    input_correction=input_correction, with_correlation=with_correlation, output_path=output_path,
                     output_file=output_file, output_format=output_format, save_file=save_file, username=username,
                     password=password, credentials_file=credentials_file, release=release,
                     disable_info=disable_info, overwrite=overwrite)
 
 
 def _convert(input_object: Union[list, Path, str], sampling: np.ndarray = np.linspace(0, 60, 600),
-             truncation: bool = False, with_correlation: bool = False,
+             truncation: bool = False, input_correction: bool = True, with_correlation: bool = False,
              output_path: Union[Path, str] = '.', output_file: str = 'output_spectra', output_format: str = None,
              save_file: bool = True, username: str = None, password: str = None, credentials_file: str | Path = None,
              disable_info: bool = False,
@@ -152,9 +158,11 @@ def _convert(input_object: Union[list, Path, str], sampling: np.ndarray = np.lin
     function = convert
     release = parse_release(release)
     validate_pwl_sampling(sampling)
-    validate_save_arguments(function.__defaults__[4], output_file, function.__defaults__[5], output_format, save_file)
-    reader = InputReader(input_object, convert, truncation=truncation, disable_info=disable_info, user=username,
-                         password=password, release=release, credentials_file=credentials_file)
+    validate_save_arguments(function.__defaults__[5], output_file, function.__defaults__[6], output_format, save_file)
+    reader = InputReader(input_object, convert, truncation=truncation,
+                         input_correction=input_correction, disable_info=disable_info,
+                         user=username, password=password,
+                         credentials_file=credentials_file, release=release)
     parsed_input_data, extension, release = reader.read()
     if config_file is None:
         config_file = ConverterDispatcher().build(parsed_input_data=parsed_input_data, release=release)
@@ -166,8 +174,9 @@ def _convert(input_object: Union[list, Path, str], sampling: np.ndarray = np.lin
     # Save output section
     output_data = SampledSpectraData(spectra_df, sampling)
     output_data.data = cast_output(output_data)
-    output_data.data.attrs[OUTPUT_METADATA_KEY] = collect_output_metadata('convert', release, config_file,
-                                                                          reader.applied_correction_files)
+    output_data.data.attrs[OUTPUT_METADATA_KEY] = collect_output_metadata(
+        'convert', release, config_file, reader.applied_correction_files,
+        input_correction_requested=input_correction)
     output_data.save(save_file, output_path, output_file, output_format, extension, disable_info=disable_info,
                      overwrite=overwrite)
     return output_data.data, sampling

@@ -31,7 +31,7 @@ matrix_columns = [('bp_n_parameters', 'bp_coefficient_correlations'),
 class InternalContinuousParser(GenericParser):
     """Read internally calibrated continuous mean spectra and their covariances.
 
-    CSV, ECSV, FITS and XML/VOTable use the shared readers.
+    CSV, ECSV, FITS, Parquet and XML/VOTable use the shared readers.
     """
 
     def __init__(self, requested_columns=None, additional_columns=None, selector=None, **kwargs):
@@ -164,6 +164,34 @@ class InternalContinuousParser(GenericParser):
                 Archive does not distribute files in this format.
         """
         return self.__parse_dataframe_file(super()._parse_fits, fits_file, 'FITS', _array_columns,
+                                           _matrix_columns, _usecols)
+
+    def _parse_parquet(self, parquet_file, _array_columns=None, _matrix_columns=None, _usecols=None):
+        """Read continuous-spectrum data from Parquet and add covariance matrices.
+
+        Args:
+            parquet_file (str, pathlib.Path or file-like): Input filename or readable
+                stream supported by the format reader.
+            _array_columns (list[str] or None): Columns to convert to NumPy arrays. None uses the
+                BP/RP coefficient and coefficient-error columns.
+            _matrix_columns (list[tuple[str, str]] or None): Pairs of size-column
+                and packed-value-column names. None expands the BP/RP coefficient
+                correlations using their corresponding parameter counts.
+            _usecols (list[str] or None): Non-empty column selection overriding
+                ``requested_columns``. Available optional columns are included.
+
+        Returns:
+            pandas.DataFrame: Selected data with the requested matrix conversions,
+            BP/RP covariance columns and renamed additional columns.
+            Matrix expansion can be disabled with an empty ``_matrix_columns`` list.
+
+        Raises:
+            SelectorNotImplementedError: A record selector was supplied for this
+                format. Selectors are supported only by the Avro reader. Support
+                for reading Avro files is intended solely for internal use. The
+                Archive does not distribute files in this format.
+        """
+        return self.__parse_dataframe_file(super()._parse_parquet, parquet_file, 'PARQUET', _array_columns,
                                            _matrix_columns, _usecols)
 
     def _parse_xml(self, xml_file, _array_columns=None, _matrix_columns=None, _usecols=None):

@@ -6,6 +6,7 @@ import pandas as pd
 
 from gaiaxpy.core.generic_functions import str_to_array, array_to_symmetric_matrix
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
+from gaiaxpy.xp_epoch_spectra import EpochSpectrum
 
 dr3_missing_bp_source_id = 5405570973190252288
 
@@ -42,8 +43,18 @@ def get_spectrum_with_source_id(source_id, spectra):
     raise ValueError('Spectrum does not exist or function is not defined for variable spectra type.')
 
 
+def get_spectrum_with_source_id_and_xp(source_id, band, spectra):
+    if isinstance(spectra, list):
+        for spectrum in spectra:
+            if spectrum.get_source_id() == source_id and spectrum.get_band() == band:
+                return spectrum
+    elif isinstance(spectra, pd.DataFrame):
+        return spectra.loc[(spectra['source_id'] == source_id) & (spectra['xp'] == band.upper())].to_dict('records')[0]
+    raise ValueError('Spectrum does not exist or function is not defined for variable spectra type.')
+
+
 def pos_file_to_array(pos_file):
-    df = pd.read_csv(pos_file, converters={'pos': (lambda x: str_to_array(x))}, **CSV_FLOAT_PRECISION_KWARGS)
+    df = pd.read_csv(pos_file, **CSV_FLOAT_PRECISION_KWARGS, converters={'pos': (lambda x: str_to_array(x))})
     return df['pos'].iloc[0]
 
 
@@ -159,3 +170,23 @@ def assert_dfs_equal(actual: pd.DataFrame, expected: pd.DataFrame, *, rtol: floa
             preview += f"\n... and {remaining} more differences"
 
         raise AssertionError(f"DataFrames differ in {len(differences)} value(s):\n{preview}")
+
+
+def _assert_epochs_equal(actual: EpochSpectrum, expected: EpochSpectrum) -> None:
+    assert actual.transit_id == expected.transit_id
+    assert actual.xp == expected.xp
+    assert actual.window_class == expected.window_class
+    assert actual.gate == expected.gate
+
+    np.testing.assert_allclose(actual.ac_win_centre, expected.ac_win_centre, rtol=0.0, atol=0.0)
+    np.testing.assert_allclose(actual.ac_ce, expected.ac_ce, rtol=0.0, atol=0.0)
+    np.testing.assert_allclose(actual.ac_rate, expected.ac_rate, rtol=0.0, atol=0.0)
+
+    np.testing.assert_array_equal(actual.pwl, expected.pwl)
+    np.testing.assert_array_equal(actual.flux, expected.flux)
+    np.testing.assert_array_equal(actual.flux_error, expected.flux_error)
+
+    if expected.masked_samples is None:
+        assert actual.masked_samples is None
+    else:
+        np.testing.assert_array_equal(actual.masked_samples, expected.masked_samples)

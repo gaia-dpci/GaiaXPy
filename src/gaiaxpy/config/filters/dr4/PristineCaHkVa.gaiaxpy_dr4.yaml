@@ -1,0 +1,36 @@
+config:
+  solutionId: 4545469030156206114
+  bands:
+    n: 1
+    values: [CaHK]
+  XpSampling:
+    bpSampledBases:
+      dimension: 51
+      values: [5.86955225903e-21, -2.74370033794e-20, -5.50524105093e-20, 5.13429574397e-20, 1.56379850572e-20, -8.30402810772e-20, -9.86741912947e-21, 4.18717559445e-20, 1.9269053299e-20, -6.7406441932e-21, 8.21586045937e-22, 1.56223999935e-20, 3.9755949214e-21, -1.0524356523e-20, -2.12169735581e-20, -6.04337906008e-22, 9.39733991375e-21, -3.91061534826e-21, -1.30987964002e-20, 6.73438103082e-20, 5.08536371299e-20, 5.66690117304e-20, -4.20832776533e-20, -3.49065359559e-20, 2.55103553061e-20, -7.35845720426e-20, 1.14153593911e-19, -1.00231732633e-19, 2.48033384145e-20, 6.59090931876e-20, 2.50857360633e-19, 1.37193102668e-20, -7.88607296504e-20, -8.92421782319e-20, -1.31694490772e-19, -1.67271527291e-20, 3.94817828068e-20, -5.90459011016e-21, 5.86159322775e-20, -3.25539546354e-20, 3.36458633203e-20, -8.21002945345e-20, -5.43643063003e-20, -4.52790911918e-20, 1.48180711365e-20, 3.08369044474e-20, 3.92421298885e-22, 6.78843642166e-21, -7.44064329071e-21, -1.87262482239e-20, -6.67335675973e-21]
+    rpSampledBases:
+      dimension: 55
+      values: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  XpMerge:
+    sampleMeanWavelengths: [395.183]
+    bpWeights: [1.0]
+    rpWeights: [1.0]
+  fluxBias: [0.0]
+  zeropoints: [-25.3115]
+gaiaxpy_metadata:
+  original_filename: PristineCaHkVa.gaiaxpy_dr4.yaml
+  data_release: dr4
+  component_type: photometric_filter
+  version: '1'
+  description: Synthetic photometry configuration for the PristineCaHk system using
+    value-added basis functions.
+  reference: 'Bellazzini, M., et al. (2026). Gaia Data Release 4: Synthetic photometry
+    from Gaia BP/RP spectra and the Gaia-DR4 Synthetic Photometry Catalogue. Montegriffo,
+    P., et al. (2026). Gaia Data Release 4: External calibration of BP/RP low-resolution
+    spectroscopic data.'
+  schema_version: 1
+  changes:
+  - version: '1'
+    description: Initial version registration.
+  basis_type: value_added
+  internal_identifiers:
+  - C5PPV-200

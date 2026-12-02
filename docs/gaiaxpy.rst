@@ -25,3 +25,5 @@ Subpackages
    gaiaxpy.output
    gaiaxpy.plotter
    gaiaxpy.spectrum
+   gaiaxpy.simulator
+   gaiaxpy.xp_epoch_spectra

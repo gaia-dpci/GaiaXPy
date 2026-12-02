@@ -8,11 +8,14 @@ import pandas.testing as pdt
 import pytest
 
 from gaiaxpy import generate, remove_additional_systems, load_additional_systems, PhotometricSystem
+from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.file_parser.cast import _cast
-from tests.files.continuous import dr3_missing_bp_csv_file, dr3_mean_spectra_fits_file
+from gaiaxpy.generator.generator import _generate
+from tests.files.continuous import dr3_missing_bp_csv_file, dr3_mean_spectra_fits_file, dr4_spectra_sample
 from tests.files.generator import additional_filters_dir
-from tests.files.generator import gen_missing_band_sol_path
+from tests.files.generator import gen_missing_band_sol_path, generator_dr4_solution
+from tests.utils.utils import assert_dfs_equal
 
 _rtol, _atol = 1e-23, 1e-23
 
@@ -81,3 +84,46 @@ def test_error_correction_additional_systems(__ps):
     matches_lens = (m.end() - m.start() for m in matches)
     ptext_lens = (len(p) for p in printed_text)
     assert list(matches_lens) == list(ptext_lens)
+
+
+def test_mixed_phot_system_types():
+    with pytest.raises(ValueError):
+        generate(dr4_spectra_sample, photometric_system=[PhotometricSystem.DR4_DES, PhotometricSystem.DR3_LSST],
+                 save_file=False)
+    with pytest.raises(ValueError):
+        generate(dr4_spectra_sample, photometric_system=[PhotometricSystem.DR4_DES, PhotometricSystem.DR3_LSST],
+                 error_correction=True, save_file=False)
+
+
+def test_system_variables():
+    dr3_jkc = PhotometricSystem.DR3_JKC
+    dr4_jkc = PhotometricSystem.DR4_JKC
+    assert dr3_jkc.get_system_name() != dr4_jkc.get_system_name()
+    assert dr3_jkc.get_system_name() == 'DR3_JKC'
+    assert dr4_jkc.get_system_name() == 'DR4_JKC'
+    assert list(dr3_jkc.get_bands()) == list(dr4_jkc.get_bands())
+    assert list(dr3_jkc.get_offsets()) == list(dr4_jkc.get_offsets())
+    assert not list(dr3_jkc.get_zero_points()) == list(dr4_jkc.get_zero_points())
+    assert list(dr3_jkc.get_zero_points()) == [-25.9651, -25.4918, -26.0952, -26.6505, -27.3326]
+    assert list(dr4_jkc.get_zero_points()) == [-25.9581, -25.4848, -26.0882, -26.6435, -27.3256]
+
+
+def test_generate_dr4_no_input_correction(anonymised_dr4_solution_id):
+    result = _generate(dr4_spectra_sample,
+                       photometric_system=[PhotometricSystem.DR4_JPLUS, PhotometricSystem.DR4_HST_WFPC2,
+                                           PhotometricSystem.DR4_DES_Std,
+                                           PhotometricSystem.DR4_JWST_NIRCAM,
+                                           PhotometricSystem.DR4_Stromgren_AB], save_file=False,
+                       input_correction=False, release='Dr4')
+    solution = pd.read_csv(generator_dr4_solution, **CSV_FLOAT_PRECISION_KWARGS)
+    assert_dfs_equal(solution, result, atol=0.0)
+
+
+def test_generate_drx_with_wrong_release_no_input_correction(anonymised_dr4_solution_id):
+    with pytest.raises(ValueError):
+        _ = _generate(dr4_spectra_sample,
+                      photometric_system=[PhotometricSystem.DR4_JPLUS, PhotometricSystem.DR4_HST_WFPC2,
+                                          PhotometricSystem.DR4_DES_Std,
+                                          PhotometricSystem.DR4_JWST_NIRCAM,
+                                          PhotometricSystem.DR4_Stromgren_AB], save_file=False,
+                      release=RELEASES.dr3, input_correction=False)

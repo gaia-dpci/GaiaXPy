@@ -5,9 +5,13 @@ from tests.files.paths import config_path, solution_path
 
 generator_sol_path = solution_path / 'generator_solution'
 dr3_generator_sol_path = generator_sol_path / 'dr3'
+dr4_generator_sol_path = generator_sol_path / 'dr4'
 gen_missing_band_sol_path = dr3_generator_sol_path / 'generator_missing_band_solution.csv'
 no_correction_solution_path = dr3_generator_sol_path / 'generator_solution_with_missing_BP.csv'
 correction_solution_path = dr3_generator_sol_path / 'generator_solution_with_missing_BP_error_correction.csv'
+generator_dr4_solution = dr4_generator_sol_path / 'generator_solution_dr4.csv'
+dr4_gaia_phot_solution_c5ppv200 = dr4_generator_sol_path / 'dr4_gaia_phot_solution_c5ppv200.csv'
+dr4_gaia_phot_solution_c5ppv221 = dr4_generator_sol_path / 'dr4_gaia_phot_solution_c5ppv221.csv'
 
 phot_system_specs_path = solution_path / 'PhotometricSystemSpecs.csv'
 phot_system_specs_converters = {

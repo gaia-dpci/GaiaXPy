@@ -36,7 +36,7 @@ def test_non_tabular_functions_have_an_explanatory_error(name):
 
 @pytest.mark.parametrize('name', ['missing', '_calibrate', 'PhotometricSystem', 'Calibrate'])
 def test_unknown_or_non_function_names_list_supported_functions(name):
-    with pytest.raises(ValueError, match='Supported functions: .*apply_error_correction.'):
+    with pytest.raises(ValueError, match='Supported functions: .*calibrate.*simulate'):
         get_required_columns(name)
 
 
@@ -86,15 +86,34 @@ def test_inverse_matrix_requirements_include_consumed_uncertainty_fields(name):
         result.required)
 
 
+def test_simulator_and_design_have_exact_small_schemas():
+    assert get_required_columns('simulate').required == ['source_id', 'flux']
+    assert not get_required_columns('simulate').alternatives
+    assert get_required_columns('evaluate_design').required == ['bp_pwl_neighbour', 'rp_pwl_neighbour']
+    from gaiaxpy.xp_epoch_spectra.forward_model.design import _REQUIRED_COLUMNS
+    assert tuple(get_required_columns('evaluate_design').required) == _REQUIRED_COLUMNS
+
+
+def test_epoch_and_forward_model_share_reader_columns():
+    epoch = get_required_columns('load_epoch_spectra')
+    forward = get_required_columns('evaluate_aij')
+    assert epoch.required == forward.required
+    assert not epoch.alternatives
+    assert 'solution_id' not in epoch.required
+    assert 'bp_obs_ars' not in epoch.required
+    assert any('calibration_libraries' in note for note in forward.notes)
+
+
 def test_variable_requirements_are_visible_without_options():
     plotting = get_required_columns('plot_spectra')
     assert plotting.required == ['source_id', 'flux', 'flux_error']
     assert ['xp'] in plotting.conditional.values()
     assert any('data_type' in note for note in plotting.notes)
     photometry = get_required_columns('apply_error_correction')
-    assert photometry.required == ['{system}_flux_error_{band}', 'DR3_GaiaVega_mag_G']
+    assert photometry.required == ['{system}_flux_error_{band}']
     assert photometry.optional['source identification'] == ['source_id']
-    assert not photometry.conditional
+    assert photometry.conditional["column required when release='dr3'"] == ['DR3_GaiaVega_mag_G']
+    assert photometry.conditional["column required when release='dr4'"] == ['DR4_GaiaVega_mag_G']
 
 
 @pytest.mark.parametrize('name', sorted(set(definitions._READER_FUNCTIONS) | definitions._CUSTOM_COLUMN_FUNCTIONS))
@@ -117,6 +136,17 @@ def test_display_puts_minimum_requirements_before_additional_information(capsys)
     assert str(result) == repr(result) == expected
     print(result)
     assert capsys.readouterr().out == expected + '\n'
+
+
+def test_display_hides_empty_sections():
+    display = repr(get_required_columns('simulate'))
+    assert 'source_id (integer)' in display
+    assert 'flux (array of floats)' in display
+    assert 'Notes:' in display
+    assert 'Also required' not in display
+    assert 'Conditional requirements:' not in display
+    assert 'Optional columns:' not in display
+    assert repr(ColumnRequirements('empty')) == 'empty'
 
 
 def test_default_collections_are_independent():
@@ -205,8 +235,8 @@ def test_missing_band_guidance_matches_release_detection(band):
 
     present = BANDS.rp if band == BANDS.bp else BANDS.bp
     data = pd.DataFrame({f'{band}_n_parameters': [np.nan],
-                         f'{present}_n_parameters': [n_params_dict[RELEASES.dr3][present]]})
-    assert RELEASES.dr3 in _compatible_releases_from_n_parameters(data)
+                         f'{present}_n_parameters': [n_params_dict[RELEASES.dr4][present]]})
+    assert RELEASES.dr4 in _compatible_releases_from_n_parameters(data)
     data[f'{band}_n_parameters'] = 0
     with pytest.raises(ValueError, match='do not correspond to a known'):
         _compatible_releases_from_n_parameters(data)

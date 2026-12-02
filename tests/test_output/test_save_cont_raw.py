@@ -9,7 +9,7 @@ from astropy.table import Table
 from gaiaxpy import calibrate, convert, generate, PhotometricSystem
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.file_parser.parse_generic import GenericParser
-from tests.files.continuous import dr3_mean_spectra_csv_file
+from tests.files.continuous import dr3_mean_spectra_csv_file, dr4_mean_spectra_parquet_file
 from tests.files.misc import output_sol_path
 from tests.utils.utils import assert_dfs_equal
 
@@ -22,6 +22,10 @@ def compare_frames(output_file, solution_file, extension, function_name):
         columns = table.columns.keys()
         fits_as_gen = ([table[column][index] for column in columns] for index, _ in enumerate(table))
         return pd.DataFrame(fits_as_gen, columns=columns)
+
+    def _parse_output_parquet(parquet_file, _array_columns=None):
+        df = pd.read_parquet(parquet_file)
+        return df
 
     def _parse_output_xml(xml_file, _array_columns=None):
         votable = parse_single_table(xml_file).to_table(use_names_over_ids=True)
@@ -42,6 +46,8 @@ def compare_frames(output_file, solution_file, extension, function_name):
         function = parser._parse_csv
     elif extension == 'fits':
         function = _parse_output_fits
+    elif extension == 'parquet':
+        function = _parse_output_parquet
     elif extension == 'xml':
         function = _parse_output_xml
     if array_columns:
@@ -58,8 +64,8 @@ def run_output_test(output_path, function, filename, output_format, sampling=Non
     """
     This class generates GaiaXPy output files. Then, it compares them with the output solution files using filecmp.
     """
-    input_file = dr3_mean_spectra_csv_file
-    release = RELEASES.dr3
+    input_file = dr4_mean_spectra_parquet_file if output_format == 'parquet' else dr3_mean_spectra_csv_file
+    release = RELEASES.dr4 if output_format == 'parquet' else RELEASES.dr3
     if sampling is not None:
         function(input_file, sampling=sampling, output_path=output_path, output_file=filename,
                  output_format=output_format, release=release)
@@ -80,20 +86,20 @@ def run_output_test(output_path, function, filename, output_format, sampling=Non
                        extension=output_format, function_name=function.__name__)
 
 
-@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'xml'])
-def test_save_output_calibrator(extension, tmp_path):
+@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'parquet', 'xml'])
+def test_save_output_calibrator(extension, tmp_path, anonymised_dr4_solution_id):
     run_output_test(tmp_path, calibrate, 'calibrator', extension)
 
 
-@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'xml'])
-def test_save_output_converter(extension, tmp_path):
+@pytest.mark.parametrize('extension', ['csv', 'ecsv', 'fits', 'parquet', 'xml'])
+def test_save_output_converter(extension, tmp_path, anonymised_dr4_solution_id):
     run_output_test(tmp_path, convert, 'converter', extension)
 
 
 @pytest.mark.parametrize('name,extension,sampling', [['converter_custom_0_40_350', 'csv', np.linspace(0, 40, 350)],
                                                      ['converter_custom_0_45_400', 'fits', None],
                                                      ['converter_custom_0_30_300', 'xml', None]])
-def test_save_output_convert(tmp_path, name, extension, sampling):
+def test_save_output_convert(tmp_path, name, extension, sampling, anonymised_dr4_solution_id):
     if sampling is not None:
         run_output_test(tmp_path, convert, name, extension, sampling=sampling)
     else:

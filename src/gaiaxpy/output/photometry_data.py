@@ -1,5 +1,7 @@
 """Save synthetic photometry tables and their GaiaXPy output metadata."""
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 from astropy.io import fits
 from astropy.io.votable import from_table, writeto
 from astropy.io.votable.tree import Param
@@ -135,6 +137,28 @@ class PhotometryData(OutputData):
         hdul = fits.HDUList(hdu_list)
         full_output_path = _prepare_output_path(output_path, output_file, 'fits')
         hdul.writeto(full_output_path, overwrite=True)
+
+    def _save_parquet(self, output_path, output_file):
+        """Write photometry to Parquet without a DataFrame index column.
+
+        Args:
+            output_path (str or pathlib.Path): Destination directory.
+            output_file (str): Filename stem without the format extension.
+
+        Notes:
+            GaiaXPy metadata is placed in its dedicated schema key and removed from
+            the attrs copy used for pandas metadata. The supplied DataFrame is unchanged.
+        """
+        metadata_json = encode_output_metadata(self.data)
+        photometry_df = self.data.copy()
+        photometry_df.attrs = dict(photometry_df.attrs)
+        photometry_df.attrs.pop(OUTPUT_METADATA_KEY, None)
+        full_output_path = _prepare_output_path(output_path, output_file, 'parquet')
+        table = pa.Table.from_pandas(photometry_df, preserve_index=False)
+        metadata = dict(table.schema.metadata or {})
+        if metadata_json is not None:
+            metadata[OUTPUT_METADATA_KEY.encode()] = metadata_json.encode('utf-8')
+        pq.write_table(table.replace_schema_metadata(metadata), full_output_path)
 
     def _save_xml(self, output_path, output_file):
         """Write photometry as an XML/VOTable with optional GaiaXPy metadata.

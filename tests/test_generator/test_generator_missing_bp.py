@@ -49,17 +49,16 @@ def test_generate_missing_bp_no_correction(input_data, phot_systems, with_missin
 
 
 @pytest.mark.parametrize('input_data', [dr3_with_missing_bp_csv_file,
-                                        pd.read_csv(dr3_with_missing_bp_csv_file,
+                                        pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS,
                                                     converters=dict([(column, lambda x: str_to_array(x))
                                                                      for column in ['bp_coefficients',
                                                                                     'bp_coefficient_errors',
                                                                                     'bp_coefficient_correlations',
                                                                                     'rp_coefficients',
                                                                                     'rp_coefficient_errors',
-                                                                                    'rp_coefficient_correlations']]),
-                                                    **CSV_FLOAT_PRECISION_KWARGS)])
+                                                                                    'rp_coefficient_correlations']]))])
 def test_with_missing_bp_dataframe(input_data, phot_systems, with_missing_solution_df_no_corr):
-    df, _, _ = InputReader(input_data, generate, truncation=False).read()
+    df, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True).read()
     photometry_df = generate(df, photometric_system=phot_systems, save_file=False)
     pdt.assert_frame_equal(photometry_df, with_missing_solution_df_no_corr, atol=_atol, rtol=_rtol)
 

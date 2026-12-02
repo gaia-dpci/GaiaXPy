@@ -1,4 +1,6 @@
 include LICENCE
 include pyproject.toml
 graft src/gaiaxpy
+# XP epoch calibration libraries are distributed separately.
+prune src/gaiaxpy/config/calibrations
 global-exclude __pycache__

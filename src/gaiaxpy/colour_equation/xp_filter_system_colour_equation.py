@@ -77,6 +77,7 @@ def __fill_systems_details(systems_to_correct: list) -> dict:
             config_parser = yaml.safe_load(f)
         systems_details[label]['filter'] = config_parser.get(label).get('FILTER')  # The filter to be corrected (str)
         systems_details[label]['colour_index'] = config_parser.get(label).get('COLOUR_INDEX')  # The colour index (str)
+        # The colour equation (PolynomialFunction). Reverse, coeffs were originally defined for the Java polyfunction
         coefficients = np.array(literal_eval(config_parser.get(label).get('POLY_COEFFICIENTS')))[::-1]
         polyfunc = poly1d(coefficients)
         systems_details[label]['polyfunc'] = polyfunc
@@ -293,7 +294,9 @@ def __get_systems_to_correct(systems: Union[list, 'PhotometricSystem']) -> list:
 
     Returns:
         list: Selected DR3 PhotometricSystem members whose full column labels
-        appear in colour equation discovery, in selection order.
+        appear in colour equation discovery, in selection order. DR4 PhotometricSystem
+        members are skipped before discovery, even if a misleadingly named DR4 equation
+        file exists. Colour equations should never be applied over DR4 systems.
 
     Notes:
         Matching uses the complete column label. Additional systems do not
@@ -342,7 +345,7 @@ def apply_colour_equation(input_synthetic_photometry: 'pd.DataFrame',
             defaults to the current directory. Missing directories are created.
         output_file (str): Filename stem without an extension; defaults to
             'corrected_photometry'.
-        output_format (str or None): 'csv', 'ecsv', 'fits' or 'xml'
+        output_format (str or None): 'csv', 'ecsv', 'fits', 'parquet' or 'xml'
             (VOTable), ignoring case and an initial dot. None selects CSV.
         overwrite (str): 'yes' or 'y' replaces existing files (default: 'yes').
             'no' or 'n' raises FileExistsError if any output exists. 'ask' prompts
@@ -357,7 +360,8 @@ def apply_colour_equation(input_synthetic_photometry: 'pd.DataFrame',
     Returns:
         pandas.DataFrame: Prepared photometry with supported target magnitudes,
         fluxes and flux errors corrected. The supplied DataFrame is unchanged;
-        the result has a fresh default integer index.
+        the result has a fresh default integer index. Systems without an equation
+        and DR4 photometry are unchanged.
 
     Raises:
         ValueError: Input is not a DataFrame or save arguments are invalid.

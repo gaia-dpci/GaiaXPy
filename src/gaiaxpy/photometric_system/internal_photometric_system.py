@@ -1,7 +1,7 @@
 """Load the filter data shared by regular and standardised photometric systems.
 
 Each instance selects one filter file and reads its bands, zero points,
-offsets, and embedded metadata.
+flux-bias offsets, optional polynomial standardisation and embedded metadata.
 Filter versions are kept separate from the GaiaXPy package version.
 """
 import os
@@ -46,13 +46,13 @@ class InternalPhotometricSystem:
     """
 
     def __init__(self, name: str, is_builtin: bool, release: str, config_file: Optional[str] = None,
-                 bp_model: str = 'v375wi', rp_model: str = 'v142r'):
+                 bp_model: str = 'v375wi', rp_model: str = 'v142r', c5ppv_version: str = None):
         """Select a filter file and load its bands, zero points and corrections.
 
         Args:
             name (str): Base system name, without release or version prefixes.
             is_builtin (bool): Whether to select a bundled filter configuration.
-            release (str): Gaia release, 'dr3'.
+            release (str): Gaia release, 'dr3' or 'dr4'.
             config_file (str, pathlib.Path, mapping or None): Additional-filter
                 selection configuration or snapshot. Built-in lookup uses the
                 package configuration instead. None selects the default path.
@@ -62,6 +62,8 @@ class InternalPhotometricSystem:
             rp_model (str): Internal identifier used to locate a bundled RP
                 calibration configuration. This is not a user-selectable calibration
                 version; leave it at its default.
+            c5ppv_version (str or None): Optional built-in configuration variant
+                passed to the configuration dispatcher.
 
         Raises:
             ValueError: Release is missing, a built-in release is unsupported, or
@@ -93,7 +95,8 @@ class InternalPhotometricSystem:
         self.phot_system_file = InternalPhotometricSystem._retrieve_system_file(name=name, bp_model=bp_model,
                                                                                 rp_model=rp_model, release=release,
                                                                                 is_builtin=is_builtin,
-                                                                                config_file=config_file)
+                                                                                config_file=config_file,
+                                                                                c5ppv_version=c5ppv_version)
         self.__set_version(selected_filter)
         self._yaml_config_cache = None
         self.bands = None
@@ -101,6 +104,8 @@ class InternalPhotometricSystem:
         self._load_xpzeropoint()
         self.offsets = None
         self._load_offset()
+        self.polynomial_standardisation = None
+        self._load_polynomial_standardisation()
         self.__additional_prefix = self.__get_additional_prefix()
         self.__release_prefix = self.__get_release_prefix()
         self.prefix = f'{self.__additional_prefix}_{self.__release_prefix}' if self.__additional_prefix else self.__release_prefix
@@ -134,6 +139,10 @@ class InternalPhotometricSystem:
     def get_offsets(self):
         """Return the per-band flux-bias offsets in filter order."""
         return self.offsets
+
+    def get_polynomial_standardisation(self):
+        """Return the YAML polynomial-standardisation configuration, or None."""
+        return self.polynomial_standardisation
 
     def get_release(self):
         """Return the selected Gaia release."""
@@ -211,7 +220,7 @@ class InternalPhotometricSystem:
         raise ValueError('Method not implemented in parent class.')
 
     @staticmethod
-    def _retrieve_system_file(name, bp_model, rp_model, release, is_builtin, config_file=None):
+    def _retrieve_system_file(name, bp_model, rp_model, release, is_builtin, config_file=None, c5ppv_version=None):
         """Resolve the configuration file for a built-in or additional system.
 
         Args:
@@ -226,6 +235,7 @@ class InternalPhotometricSystem:
             is_builtin (bool): Select through the bundled configuration dispatcher.
             config_file (str, pathlib.Path, mapping or None): Additional-filter
                 selection path or snapshot; None uses the default selection path.
+            c5ppv_version (str or None): Optional built-in configuration variant.
 
         Returns:
             str: Selected filter path.
@@ -244,9 +254,9 @@ class InternalPhotometricSystem:
         def __find_unique_file(directory: Path, expected_filename: str, _release: str) -> Path:
             """Find exactly one legacy filter matching a name, release and v-number version.
 
-            Search recursively, accepting XML files. Raise FileNotFoundError
-            when absent, RuntimeError for multiple matches and ValueError
-            for an invalid filename or release/format combination.
+            Search recursively, accepting XML for DR3 and YAML/YML for DR4. Raise
+            FileNotFoundError when absent, RuntimeError for multiple matches and
+            ValueError for an invalid filename or release/format combination.
             """
             _release = parse_release(_release)
             parts = expected_filename.split('.gaiaxpy_', 1)
@@ -263,11 +273,11 @@ class InternalPhotometricSystem:
             if release_in_name != _release.lower():
                 raise ValueError(
                     f'Expected an {_release.upper()} additional-filter file, got {release_in_name.upper()}.')
-            expected_extensions = {'xml'}
+            expected_extensions = YAML_EXTENSIONS if _release.lower() == RELEASES.dr4 else {'xml'}
             if extension.lower() not in expected_extensions:
-                expected_extension = 'XML'
+                expected_extension = 'YAML' if _release.lower() == RELEASES.dr4 else 'XML'
                 raise ValueError(f'Additional filters for {_release.upper()} must use {expected_extension} files.')
-            allowed_extension_pattern = 'xml'
+            allowed_extension_pattern = r'ya?ml' if _release.lower() == RELEASES.dr4 else 'xml'
             pattern = re.compile(
                 rf'^{re.escape(expected_prefix)}\.gaiaxpy_{release_in_name}_{re.escape(version)}\.{allowed_extension_pattern}$',
                 re.IGNORECASE
@@ -285,7 +295,8 @@ class InternalPhotometricSystem:
             return matches[0]
 
         if is_builtin:
-            return GeneratorDispatcher().build(systems=[name], bp_model=bp_model, rp_model=rp_model, release=release)
+            return GeneratorDispatcher().build(systems=[name], bp_model=bp_model, rp_model=rp_model, release=release,
+                                               c5ppv_version=c5ppv_version)
         else:
             sys_details = load_config(config_file)
             selected = sys_details.get('selected_filter')
@@ -345,6 +356,14 @@ class InternalPhotometricSystem:
                 data = _safe_load_yaml(f)
                 self._yaml_config_cache = data.get('config', data)
         return self._yaml_config_cache
+
+    def _load_polynomial_standardisation(self):
+        """Store optional YAML polynomialStandardisation data; XML sets it to None."""
+        if str(self.phot_system_file).lower().endswith(YAML_EXTENSIONS):
+            config = self._load_config_from_yaml()
+            self.polynomial_standardisation = config.get('polynomialStandardisation')
+        else:
+            self.polynomial_standardisation = None
 
     def _load_offset_from_yaml(self):
         """Store YAML fluxBias values as a floating-point array in self.offsets."""

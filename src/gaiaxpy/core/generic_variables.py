@@ -18,12 +18,16 @@ pbar_units = {'calibrator': 'spec',
               'photometry': 'spec'}
 
 # Data releases
-InvBasisTypes = namedtuple('Releases', 'dr3')
-RELEASES = InvBasisTypes('dr3')
+Releases = namedtuple('Releases', 'dr3 dr4')
+RELEASES = Releases('dr3', 'dr4')
 
-release_solution_id = {RELEASES.dr3: ['4545469030156206080', '4545469030156206081']}
+release_solution_id = {RELEASES.dr3: ['4545469030156206080', '4545469030156206081'],
+                       RELEASES.dr4: ['4545785689505005568', '4545785689505005576',
+                                      '4545785689505005595', '4545785689505005598',
+                                      '4545785689505005569', '4545785689505005577']}
 
-n_params_dict = {RELEASES.dr3: {BANDS.bp: 55, BANDS.rp: 55}}
+n_params_dict = {RELEASES.dr3: {BANDS.bp: 55, BANDS.rp: 55},
+                 RELEASES.dr4: {BANDS.bp: 51, BANDS.rp: 55}}
 
 # Generator
 ADDITIONAL_SYSTEM_PREFIX = 'USER'
@@ -32,20 +36,29 @@ ADDITIONAL_SYSTEM_PREFIX = 'USER'
 # Define allowed and default models per release
 ALLOWED_MODELS = {
     RELEASES.dr3: {BANDS.bp: ['v375wi'], BANDS.rp: ['v142r']},
+    RELEASES.dr4: {BANDS.bp: 'v461z-q15', BANDS.rp: 'v198u-q18'},
 }
 
 DEFAULT_MODELS = {
     RELEASES.dr3: {BANDS.bp: 'v375wi', BANDS.rp: 'v142r'},
+    RELEASES.dr4: {BANDS.bp: 'v461z-q15', BANDS.rp: 'v198u-q18'}
 }
 
-InvBasisTypes = namedtuple('CalibratorBasisTypes', 'basic')
-INV_BASIS_TYPES = InvBasisTypes('basic')
+Releases = namedtuple('CalibratorBasisTypes', 'basic value_added smooth')
+INV_BASIS_TYPES = Releases('basic', 'value_added', 'smooth')
+
+DR4_INV_BASIS_MODELS = {
+    INV_BASIS_TYPES.value_added: {BANDS.bp: 'bp_dr4_v461z-t1.7e-02', BANDS.rp: 'rp_dr4_v198u-t4.2e-02'},
+    INV_BASIS_TYPES.smooth: {BANDS.bp: 'bp_dr4_v461z-t4.2e-02', BANDS.rp: 'rp_dr4_v198u-t8.0e-02'}
+}
 
 YAML_EXTENSIONS = ('.yaml', '.yml')
 
 # Functions for which the data release should not be inferred from the input data.
 # Their release is determined by other function-specific inputs or configuration.
-RELEASE_REDUNDANT_FUNCTIONS = ('apply_error_correction',)
+RELEASE_REDUNDANT_FUNCTIONS = ('apply_error_correction', 'simulate', '_simulate')
+# Functions that don't connect to the Archive
+NON_ARCHIVE_FUNCTIONS = ('simulate', '_simulate')
 
 
 @dataclass(frozen=True)
@@ -54,4 +67,4 @@ class ModelPair:
     rp_model: str
 
 
-VALID_EXTENSIONS = ['avro', 'csv', 'ecsv', 'fits', 'xml']
+VALID_EXTENSIONS = ['avro', 'csv', 'ecsv', 'fits', 'parquet', 'xml']

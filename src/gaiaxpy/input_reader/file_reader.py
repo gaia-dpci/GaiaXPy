@@ -2,9 +2,23 @@
 
 from gaiaxpy.core.generic_functions import get_file_extension, cast_output, get_function_name
 from gaiaxpy.core.input_validator import check_column_overwrite
+from gaiaxpy.file_parser.parse_epoch_spectra import EpochSpectrumParser
+from gaiaxpy.file_parser.parse_external import ExternalParser
 from gaiaxpy.file_parser.parse_internal_continuous import InternalContinuousParser
 from gaiaxpy.input_reader.required_columns import MANDATORY_INPUT_COLS, COV_INPUT_COLUMNS, CORR_INPUT_COLUMNS, \
     TRUNCATION_COLS, requires_coefficient_errors, OPTIONAL_INPUT_COLS, order_input_columns
+
+
+def epoch(requested_columns=None, additional_columns=None, selector=None, **kwargs):
+    """Create an epoch-spectrum parser with the supplied column and reader options."""
+    return EpochSpectrumParser(requested_columns=requested_columns, additional_columns=additional_columns,
+                               selector=selector, **kwargs)
+
+
+def external(requested_columns=None, additional_columns=None, selector=None, **kwargs):
+    """Create an externally calibrated spectrum parser with the supplied options."""
+    return ExternalParser(requested_columns=requested_columns, additional_columns=additional_columns,
+                          selector=selector, **kwargs)
 
 
 def internal_continuous(requested_columns=None, additional_columns=None, selector=None, **kwargs):
@@ -29,8 +43,10 @@ function_parser_dict = {'apply_colour_equation': raise_error,
                         '_generate': internal_continuous,
                         'generate': internal_continuous,
                         'get_inverse_covariance_matrix': internal_continuous,
-                        'get_inverse_square_root_covariance_matrix': internal_continuous
-                        }
+                        'get_inverse_square_root_covariance_matrix': internal_continuous,
+                        'load_epoch_spectra': epoch,
+                        'simulate': external,
+                        '_simulate': external}
 
 
 class FileReader:

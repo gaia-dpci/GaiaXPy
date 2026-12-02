@@ -4,16 +4,20 @@ Embedded metadata for configuration files.
 This module reads file metadata only.
 """
 import json
+import re
 from pathlib import Path
 
 import numpy as np
 import yaml
 
-from gaiaxpy.core.generic_variables import RELEASES, YAML_EXTENSIONS, INV_BASIS_TYPES
+from gaiaxpy.core.generic_variables import RELEASES, INV_BASIS_TYPES, YAML_EXTENSIONS
 
 NPZ_METADATA_KEY = '__gaiaxpy_metadata__'
 METADATA_KEY = 'gaiaxpy_metadata'
 CSV_METADATA_PREFIX = '# gaiaxpy_metadata: '
+
+# Versioned DR4 YAML files are additional filters, regardless of their provider.
+_ADDITIONAL_YAML = re.compile(r'[a-zA-Z0-9_-]+\.gaiaxpy_dr4_[a-zA-Z0-9-]+\.ya?ml', re.IGNORECASE)
 
 
 def validate_config_metadata(metadata, *, additional_filter=False):
@@ -67,7 +71,10 @@ def validate_config_metadata(metadata, *, additional_filter=False):
 
 def read_config_metadata(file_path):
     """
-    Return embedded metadata for NPZ, YAML, CSV or AVRO files.
+    Return embedded metadata for NPZ, YAML, CSV, AVRO or HDF5 files.
+
+    Versioned additional DR4 YAML filters may omit descriptive fields; packaged
+    configurations retain the complete schema validation.
 
     Return {} when metadata is absent. Deprecated DR3 XML filters, supported
     only through load_additional_systems, also return {}.
@@ -112,6 +119,16 @@ def read_config_metadata(file_path):
             present = METADATA_KEY in header
             if present:
                 metadata = json.loads(header[METADATA_KEY])
+    elif suffix in ('.h5', '.hdf5'):
+        import h5py
+
+        with h5py.File(path, 'r') as data:
+            present = METADATA_KEY in data.attrs
+            if present:
+                value = data.attrs[METADATA_KEY]
+                if not isinstance(value, (str, bytes)):
+                    raise ValueError('HDF5 metadata must be a scalar JSON string.')
+                metadata = json.loads(value)
     elif suffix == '.xml':
         # Deprecated DR3 XML filters are supported only as additional systems.
         # They do not carry metadata.
@@ -120,4 +137,8 @@ def read_config_metadata(file_path):
         raise ValueError(f'Unsupported metadata file format: {suffix}')
     if not present:
         return {}
+    try:
+        validate_config_metadata(metadata, additional_filter=bool(_ADDITIONAL_YAML.fullmatch(path.name)))
+    except ValueError as error:
+        raise ValueError(f'Invalid metadata in {path}: {error}') from error
     return metadata

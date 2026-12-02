@@ -1,18 +1,16 @@
 # GaiaXPy
 
-GaiaXPy is a Python package for working with Gaia Data Release 3 (DR3) XP (BP/RP) spectra. After 2nd December 2026,
-newer versions will also support Gaia DR4 XP spectra.
+GaiaXPy is a Python package for working with Gaia BP/RP (XP) spectra. It supports  DR3 and DR4 mean spectra and
+provides tools for simulating DR4 XP coefficients and modelling DR4 epoch spectra.
 
-| Task | GaiaXPy tool |
-| --- | --- |
-| Sample continuous XP coefficients in pseudo-wavelength | `convert` |
-| Reconstruct a flux spectrum on a wavelength grid in nm | `calibrate` |
-| Compute synthetic photometry, including magnitudes, fluxes and flux errors | `generate` |
-| Correct synthetic photometry flux errors where correction tables are available | `generate` with `error_correction=True`, or `apply_error_correction` |
-| Plot sampled spectra | `plot_spectra` |
-
-Input supports CSV, ECSV, FITS and XML/VOTable, including GZIP and ZIP files, as well as Gaia Archive source-ID lists
-and tuples, ADQL queries and pandas DataFrames.
+| Task                                                                                   | GaiaXPy tools | Gaia releases |
+|----------------------------------------------------------------------------------------| --- | --- |
+| Sample continuous XP coefficients in pseudo-wavelength                                 | `convert` | DR3, DR4 |
+| Reconstruct a flux spectrum on a wavelength grid in nm                                 | `calibrate` | DR3, DR4 |
+| Compute synthetic photometry with magnitudes, fluxes and flux errors                   | `generate` | DR3, DR4 |
+| Correct synthetic photometry flux errors where correction tables are available         | `generate` with `error_correction=True`, or `apply_error_correction` for existing photometry | DR3, DR4 |
+| Simulate XP coefficients from spectra sampled in wavelength                            | `simulate` | DR4 |
+| Load epoch spectra and build the matrices for predicting flux samples for each transit | `load_epoch_spectra`, `evaluate_aij`, `evaluate_design` | DR4 |
 
 ## Installation
 
@@ -22,7 +20,8 @@ To install the public release from PyPI:
 pip install GaiaXPy
 ```
 
-For a development or pre-release version, see the [installation guide](https://gaiaxpy.readthedocs.io/en/latest/installation.html).
+For a development or pre-release version, see the
+[installation guide](https://gaiaxpy.readthedocs.io/en/latest/installation.html).
 
 ## Documentation and tutorials
 
@@ -32,18 +31,16 @@ For a development or pre-release version, see the [installation guide](https://g
 
 ## Questions and feedback
 
-For questions, bug reports or feature requests, use the [GitHub issue tracker](https://github.com/gaia-dpci/GaiaXPy/issues).
-Bug reports should include the GaiaXPy and Python versions, the function call,
-the complete error message and a small example that reproduces the issue.
+For questions, bug reports or feature requests, use the
+[GitHub issue tracker](https://github.com/gaia-dpci/GaiaXPy/issues). Bug reports
+should include the GaiaXPy and Python versions, the function call, the complete
+error message and a small example that reproduces the issue.
 
 ## Citation
 
-Cite the DOI corresponding to the GaiaXPy version used in your analysis.
-See the [citation guide](https://gaiaxpy.readthedocs.io/en/latest/cite.html) for version-specific DOIs and references.
-
-From version 2.2.0 onwards, GaiaXPy also includes metadata in its outputs to support reproducibility and traceability,
-recording information about the processing run, and relevant configuration details. Find the relevant tutorial
-in the [GaiaXPy website](https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html).
+Cite the DOI for the GaiaXPy version used in the analysis. See the
+[citation guide](https://gaiaxpy.readthedocs.io/en/latest/cite.html) for
+version-specific DOIs and references.
 
 ## Licence
 

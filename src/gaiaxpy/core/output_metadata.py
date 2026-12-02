@@ -27,7 +27,8 @@ def collect_config_metadata(paths):
     return result
 
 
-def collect_output_metadata(function, release, config_files, correction_files=(), *, basis_type=None):
+def collect_output_metadata(function, release, config_files, correction_files=(), *, basis_type=None,
+                            input_correction_requested=None):
     """Describe the selected files using their embedded metadata.
 
     Configuration paths are relative to the package config directory. Legacy files
@@ -50,4 +51,19 @@ def collect_output_metadata(function, release, config_files, correction_files=()
                 'data_release': release, 'configuration_files': collect_config_metadata(files(config_files))}
     if basis_type is not None:
         metadata['basis_type'] = basis_type
+    if input_correction_requested is not None:
+        applied_files = collect_config_metadata(correction_files)
+        correction = {'requested': input_correction_requested}
+        if not input_correction_requested:
+            correction['status'] = 'disabled'
+        elif release != 'dr4':
+            correction['status'] = 'not_applicable'
+            correction['reason'] = 'Input correction applies only to DR4 data.'
+        elif applied_files:
+            correction['status'] = 'applied'
+        else:
+            correction['status'] = 'not_applied'
+            correction['reason'] = 'No coefficient arrays were available to correct.'
+        correction['files'] = applied_files
+        metadata['input_correction'] = correction
     return metadata

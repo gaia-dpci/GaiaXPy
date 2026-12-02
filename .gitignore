@@ -20,3 +20,22 @@ htmlcov/
 junit/
 lib/
 venv/
+
+# Calibration library
+src/gaiaxpy/config/calibrations/
+
+# XP epoch
+tests/files/xp_epoch_spectra_vars/
+tests/files/solution/xp_epoch_spectra_solution/
+tests/files/input/dr4_spectra/xp_epoch_spectra/
+
+# Tutorials
+tutorials/.ipynb_checkpoints/
+tutorials/results/
+
+# Auxiliary files
+aux/
+benchaux/
+
+# Currently local
+tests/test_input_reader/test_dr4_archive.py

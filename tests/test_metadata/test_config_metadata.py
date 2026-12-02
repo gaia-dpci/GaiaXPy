@@ -14,7 +14,7 @@ CONFIG_FILES = sorted(path for path in config_path.rglob('*')
 
 @pytest.fixture
 def metadata():
-    return {'schema_version': 1, 'version': '1', 'component_type': 'test', 'data_release': 'dr3',
+    return {'schema_version': 1, 'version': '1', 'component_type': 'test', 'data_release': 'dr4',
             'original_filename': 'original.npz', 'description': 'Test scientific configuration.',
             'changes': [{'version': '1', 'description': 'Initial registration.'}],
             'internal_identifiers': ['test-model'], 'basis_type': 'basic'}

@@ -13,7 +13,7 @@ def is_release_redundant(function):
 
 def parse_release(release):
     if release is None:
-        return RELEASES.dr3
+        return None
     if isinstance(release, str):
         release = release.lower()
     elif isinstance(release, list) and len(release) == 1:
@@ -59,13 +59,13 @@ def _compatible_releases_from_n_parameters(parsed_input_data):
     for band, values in ((BANDS.bp, bp_values), (BANDS.rp, rp_values)):
         if len(values) > 1:
             raise ValueError(f"The {band}_n_parameters column contains conflicting values: {sorted(values)}.")
-        valid_values = {n_params_dict[release][band] for release in (RELEASES.dr3,)}
+        valid_values = {n_params_dict[release][band] for release in (RELEASES.dr3, RELEASES.dr4)}
         invalid_values = values - valid_values
         if invalid_values:
             raise ValueError(f"The {band}_n_parameters values {sorted(invalid_values)} do not correspond to a known "
                              f"data release.")
 
-    return {release for release in (RELEASES.dr3,)
+    return {release for release in (RELEASES.dr3, RELEASES.dr4)
             if (not bp_values or bp_values == {n_params_dict[release][BANDS.bp]})
             and (not rp_values or rp_values == {n_params_dict[release][BANDS.rp]})}
 
@@ -82,7 +82,7 @@ def get_release_from_data(parsed_input_data, function):
     if has_solution_id:
         data_solution_ids = set(extract_solution_id(parsed_input_data))
         known_solution_ids = {
-            release: set(release_solution_id[release]) for release in (RELEASES.dr3,)
+            release: set(release_solution_id[release]) for release in (RELEASES.dr3, RELEASES.dr4)
         }
         unknown_solution_ids = data_solution_ids - set().union(*known_solution_ids.values())
         if unknown_solution_ids:
@@ -119,5 +119,5 @@ def check_release_matches_data(internal_phot_system, parsed_input_data, function
     release_to_check = release_in_data or release
     if release_to_check != release_in_system:
         raise ValueError('The release of the input data does not match the release in systems. Both must correspond '
-                         'to the same data release (DR3).')
+                         'to the same data release (DR3/DR4).')
     return release_to_check

@@ -4,8 +4,9 @@ from gaiaxpy.core.server import get_release_for_archive
 from .archive_reader import ArchiveReader
 from .dataframe_reader import DataFrameReader
 from .source_ids import validate_source_ids
-from ..core.custom_errors import SelectorNotImplementedError
+from ..core.custom_errors import SelectorNotImplementedError, ReleaseNotAvailableError
 from ..core.generic_functions import get_function_name
+from ..core.generic_variables import RELEASES, NON_ARCHIVE_FUNCTIONS
 
 not_supported_functions = ['apply_colour_equation', 'apply_error_correction']
 
@@ -83,14 +84,21 @@ class IterableReader(ArchiveReader):
         Raises:
             ValueError: The operation does not accept source ID input, or no
                 matching spectrum product is returned.
+            ReleaseNotAvailableError: The operation is unavailable for DR4 Archive
+                input. Used for tools that should not contact the Archive, like the
+                simulator.
 
         Notes:
             Authentication, network and input-column errors are passed back to
             the caller. This method does not apply InputReader's coefficient correction
             as it is always expected to be called from within InputReader which does apply
-            the correction if requested.
+            the correction if requested. When this reader is used through InputReader,
+            release validation and the requested DR4 coefficient correction are applied
+            after this method returns.
         """
         function_name = get_function_name(self.function)
+        if self.release == RELEASES.dr4 and function_name in NON_ARCHIVE_FUNCTIONS:
+            raise ReleaseNotAvailableError(self.release)
         sources = self.content
         if function_name in not_supported_functions:
             raise ValueError(f'Function {function_name} does not support receiving a list as input.')

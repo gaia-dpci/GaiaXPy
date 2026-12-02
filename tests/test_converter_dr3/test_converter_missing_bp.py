@@ -53,7 +53,7 @@ def test_missing_bp_simple_dataframe(file, solution):
                                              (dr3_missing_bp_csv_file, missing_solution_df)])
 def test_missing_bp_parsed_dataframe(_input, solution):
     dr3 = RELEASES.dr3
-    df, _, _ = InputReader(_input, convert, truncation=False, release=dr3).read()
+    df, _, _ = InputReader(_input, convert, truncation=False, input_correction=True, release=dr3).read()
     output_df, sampling = convert(df, save_file=False, release=dr3)
     assert_dfs_equal(output_df, solution, rtol=_rtol, atol=_atol)
     npt.assert_array_equal(sampling, with_missing_solution_sampling)

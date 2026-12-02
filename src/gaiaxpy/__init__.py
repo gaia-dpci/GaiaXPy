@@ -1,12 +1,16 @@
 # flake8: noqa
+from importlib import import_module
+
 from .core.version import __version__
 
 __all__ = [
     "__version__",
     "get_required_columns",
+    "xp_epoch_spectra",
     "calibrate",
     "convert",
     "generate",
+    "simulate",
     "plot_spectra",
     "apply_error_correction",
     "PhotometricSystem",
@@ -18,7 +22,12 @@ __all__ = [
     "pwl_to_wl",
     "wl_to_pwl",
     "pwl_range",
-    "wl_range"
+    "wl_range",
+    "write_calibration_libraries_hdf5",
+    "evaluate_aij",
+    "evaluate_design",
+    "load_epoch_spectra",
+    "load_calibration_libraries"
 ]
 
 
@@ -26,6 +35,9 @@ def __getattr__(name):
     if name == 'get_required_columns':
         from .input_reader.required_columns import get_required_columns
         return get_required_columns
+
+    if name == "xp_epoch_spectra":
+        return import_module(".xp_epoch_spectra", __name__)
 
     if name == "calibrate":
         from .calibrator.calibrator import calibrate
@@ -47,6 +59,10 @@ def __getattr__(name):
         from .converter.converter import convert
         return convert
 
+    if name == "simulate":
+        from .simulator.simulator import simulate
+        return simulate
+
     if name == "plot_spectra":
         from .plotter.plot_spectra import plot_spectra
         return plot_spectra
@@ -58,7 +74,7 @@ def __getattr__(name):
     if name in {
         "get_chi2",
         "get_inverse_covariance_matrix",
-        "get_inverse_square_root_covariance_matrix"
+        "get_inverse_square_root_covariance_matrix",
     }:
         from .cholesky.cholesky import (
             get_chi2,
@@ -69,6 +85,22 @@ def __getattr__(name):
 
     if name in {"pwl_to_wl", "wl_to_pwl", "pwl_range", "wl_range"}:
         from .core.dispersion_function import pwl_to_wl, wl_to_pwl, pwl_range, wl_range
+        return locals()[name]
+
+    if name in {
+        "evaluate_aij",
+        "evaluate_design",
+        "load_calibration_libraries",
+        "load_epoch_spectra",
+        "write_calibration_libraries_hdf5"
+    }:
+        from .xp_epoch_spectra import (
+            evaluate_aij,
+            evaluate_design,
+            load_calibration_libraries,
+            load_epoch_spectra,
+            write_calibration_libraries_hdf5
+        )
         return locals()[name]
 
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

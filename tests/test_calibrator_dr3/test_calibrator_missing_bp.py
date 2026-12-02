@@ -28,7 +28,7 @@ cal_isolated_missing_input_files = [dr3_missing_bp_csv_file, dr3_missing_bp_ecsv
 @pytest.mark.parametrize('file,solution', [(dr3_with_missing_bp_csv_file, with_missing_solution_df),
                                            (dr3_missing_bp_csv_file, missing_solution_df)])
 def test_missing_bp_parsed_dataframe(file, solution):
-    df, _, _ = InputReader(file, calibrate, truncation=False, release=RELEASES.dr3).read()
+    df, _, _ = InputReader(file, calibrate, truncation=False, input_correction=False, release=RELEASES.dr3).read()
     output_df, sampling = calibrate(df, save_file=False, release=RELEASES.dr3)
     npt.assert_array_equal(sampling, sol_with_missing_sampling_array, err_msg=npt_array_err_message(file))
     assert_dfs_equal(output_df, solution, atol=_atol, rtol=_rtol)

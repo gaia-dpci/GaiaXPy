@@ -37,8 +37,8 @@ def test_single_column_test(input_data):
     additional_columns = format_additional_columns(['solution_id'])
     df = pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS)
     # Input correction should have no effect
-    read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                   release=RELEASES.dr3).read()
+    read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                   additional_columns=additional_columns, release=RELEASES.dr3).read()
     expected_df, filtered_read_input = parse_dfs_for_test(df, read_input, additional_columns, expected_columns)
     expected_df = expected_df.sort_values(by=['source_id'], ignore_index=True)
     filtered_read_input = filtered_read_input.sort_values(by=['source_id'], ignore_index=True)
@@ -62,8 +62,8 @@ def run_numpy_comparison(expected_df, read_input, _array_columns):
 def test_multiple_columns(input_data):
     additional_columns = format_additional_columns(['solution_id', 'bp_n_relevant_bases'])
     df = pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS)
-    read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                   release=RELEASES.dr3).read()
+    read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                   additional_columns=additional_columns, release=RELEASES.dr3).read()
     expected_df, filtered_read_input = parse_dfs_for_test(df, read_input, additional_columns, expected_columns)
     for column in array_columns:
         filtered_read_input[column] = filtered_read_input[column].apply(lambda x: np.nan if (isinstance(
@@ -87,8 +87,8 @@ def test_multiple_columns(input_data):
 def test_column_already_in_output(input_data):
     additional_columns = format_additional_columns(['source_id'])
     df = pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS)
-    read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                   release=RELEASES.dr3).read()
+    read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                   additional_columns=additional_columns, release=RELEASES.dr3).read()
     expected_df, filtered_read_input = parse_dfs_for_test(df, read_input, additional_columns, expected_columns)
     expected_df = expected_df.sort_values(by=['source_id'], ignore_index=True)
     filtered_read_input = filtered_read_input.sort_values(by=['source_id'], ignore_index=True)
@@ -106,8 +106,8 @@ def test_multiple_and_already_in_output(input_data):
     additional_columns = format_additional_columns(['bp_standard_deviation', 'rp_coefficients', 'solution_id',
                                                     'bp_basis_function_id'])
     df = pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS)
-    read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                   release=RELEASES.dr3).read()
+    read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                   additional_columns=additional_columns, release=RELEASES.dr3).read()
     expected_df, filtered_read_input = parse_dfs_for_test(df, read_input, additional_columns, expected_columns)
     expected_df = _cast(expected_df)
     expected_df = expected_df.sort_values(by=['source_id'], ignore_index=True)
@@ -127,8 +127,8 @@ def test_multiple_and_already_in_output(input_data):
 def test_column_renaming_error(input_data):
     additional_columns = format_additional_columns({'source_id': 'bp_n_relevant_bases'})
     with pytest.raises(ValueError):
-        read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                       release=RELEASES.dr3).read()
+        read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                       additional_columns=additional_columns, release=RELEASES.dr3).read()
 
 
 @pytest.mark.parametrize('input_data', [dr3_with_missing_bp_csv_file, with_missing_bp_df,
@@ -138,8 +138,8 @@ def test_multiple_renaming(input_data):
     additional_columns = format_additional_columns({'rp_id': 'rp_basis_function_id', 'bp_id': 'bp_basis_function_id'})
     df = pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS).rename(
         columns=reverse_simple_add_col_dict(additional_columns))
-    read_input, _, _ = InputReader(input_data, generate, truncation=False, additional_columns=additional_columns,
-                                   release=RELEASES.dr3).read()
+    read_input, _, _ = InputReader(input_data, generate, truncation=False, input_correction=True,
+                                   additional_columns=additional_columns, release=RELEASES.dr3).read()
     expected_df, filtered_read_input = parse_dfs_for_test(df, read_input, additional_columns, expected_columns)
     expected_df = expected_df.sort_values(by=['source_id'], ignore_index=True)
     filtered_read_input = filtered_read_input.sort_values(by=['source_id'], ignore_index=True)

@@ -1,8 +1,8 @@
 """Select BP/RP basis definitions and evaluate the converter design matrices.
 
-DR3 configurations contain Hermite functions. Each evaluated matrix has one
-row per basis function and one column per pseudo-wavelength sample.
-It is stored in a SampledBasisFunctions object.
+DR3 configurations contain Hermite functions; DR4 configurations contain
+B-splines. Each evaluated matrix has one row per basis function and one column
+per pseudo-wavelength sample. It is stored in a SampledBasisFunctions object.
 """
 from gaiaxpy.core.satellite import BANDS
 from gaiaxpy.spectrum.sampled_basis_functions import SampledBasisFunctions
@@ -49,7 +49,8 @@ def _get_transposed_design_matrix(sampling: 'np.ndarray', bases_config, band: st
 
     Args:
         sampling (numpy.ndarray): One-dimensional pseudo-wavelength positions.
-        bases_config (object): Parsed configuration containing the DR3 hermiteFunction fields.
+        bases_config (object): Parsed configuration containing the DR3
+            hermiteFunction or DR4 basisDefinition.spline fields.
         band (str): Lowercase 'bp' or 'rp', selecting the corresponding configuration.
 
     Returns:
@@ -77,7 +78,8 @@ def get_transposed_design_matrices(sampling: 'np.ndarray', bases_config: 'pd.Dat
 
     Args:
         sampling (numpy.ndarray): One-dimensional pseudo-wavelength positions.
-        bases_config (object): Parsed Hermite configuration with BP and RP definitions.
+        bases_config (object): Parsed Hermite or B-spline configuration with
+            BP and RP definitions.
 
     Returns:
         dict[str, SampledBasisFunctions]: Objects keyed by 'bp' and 'rp'. Each
@@ -93,7 +95,8 @@ def get_bands_config(bases_config):
     """Find the BP/RP definitions in a supported parsed basis configuration.
 
     Args:
-        bases_config (object): DR3 configuration with hermiteFunction.
+        bases_config (object): DR3 configuration with hermiteFunction, or DR4
+            configuration with basisDefinition.spline.
 
     Returns:
         object: Configuration object exposing bpConfig and rpConfig.
@@ -104,5 +107,7 @@ def get_bands_config(bases_config):
     """
     if hasattr(bases_config, 'hermiteFunction'):
         return bases_config.hermiteFunction
+    elif hasattr(bases_config, 'basisDefinition'):
+        return bases_config.basisDefinition.spline
     else:
         raise ValueError('Bases configuration type not implemented.')

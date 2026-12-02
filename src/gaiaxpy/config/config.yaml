@@ -7,6 +7,14 @@ calibrator:
     nosampling:
       path: 'xp_filter/dr3'
       generic: 'XpFilter_{model}.npz'
+  dr4:
+    sampling:
+      bases_file: 'fluxCal_DIOPS-1620_BS_opt_800K_NoErrorCorrection.npz'
+      path: 'calibrator_config/dr4'
+      generic: '{xp}_dr4_{model}_{kind}.npz'
+    nosampling:
+      path: 'xp_filter/dr4'
+      generic: 'XpFilter_{model}.npz'
 colour_equation:
   dr3:
     path: 'colour_eq_files/dr3'
@@ -14,16 +22,47 @@ converter:
   dr3:
     path: 'converter_config/dr3'
     file: 'OptimisedCalibratedBases_BpId32_RpId37_withNormalisation.npz'
+  dr4:
+    path: ''
+    file: 'fluxCal_DIOPS-1620_BS_opt_800K_NoErrorCorrection.npz'
 core:
   dr3:
     path: 'dispersion'
     dispersion_function: 'TabulatedDispersionFunction-DR3-v375wiv142r.csv'
+  dr4:
+    path: 'dispersion'
+    dispersion_function: 'TabulatedDispersionFunction-DR4-v461zv198u.csv'
 error_corrector:
   dr3:
     path: 'correction_tables/dr3'
     generic: 'DIDREQ-465-{system}-correction-factors.csv'
+  dr4:
+    path: 'correction_tables/dr4'
+    generic: 'DIOPS-1740-{system}-correction-factors.csv'
 generator:
   dr3:
     photsystem:
       path: 'filters/dr3'
       filter: 'XpFilter_{system}_{model}.yaml'
+  dr4:
+    photsystem:
+      path: 'filters/dr4'
+      filter: '{system}.gaiaxpy_dr4.yaml'
+      default_c5ppv: 'c5ppv221'
+      c5ppv200_path: 'filters/dr4_c5ppv200'
+      c5ppv_systems:
+        - 'GaiaAb'
+        - 'GaiaGaia'
+        - 'GaiaVega'
+simulator:
+  dr4:
+    basis_config:
+      path: ''
+      file: 'fluxCal_DIOPS-1620_BS_opt_800K_NoErrorCorrection.npz'
+    ext_bases:
+      path: 'simulator_config/dr4/bases'
+      file: 'ExtLsfBases240205.yaml'
+    model:
+      path: 'simulator_config/dr4/models'
+      bp: 'XpMcMcBP-R18HR-L7_3-D3_v461z-DIOPS-1625_1000_1000.avro'
+      rp: 'XpMcMcRP-R19HR-L7_3-D3_v198u-DIOPS-1625-NOOPT_1000_1000.avro'

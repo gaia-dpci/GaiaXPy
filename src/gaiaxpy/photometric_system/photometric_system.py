@@ -1,7 +1,7 @@
 """Expose photometric systems through a stable registry with enum-like members.
 
 Built-ins use identifiers such as DR3_GaiaVega. Additional filters always use
-USER, the release, system name and version, such as USER_DR3_Example_v1.
+USER, the release, system name and version, such as USER_DR4_Example_v1.
 Loading replaces the additional selection after validation.
 """
 
@@ -75,6 +75,14 @@ class AutoName(Enum):
         """
         return self.value.get_metadata()
 
+    def get_polynomial_standardisation(self):
+        """Return a deep copy of the polynomial standardisation rules, or None.
+
+        When configured, the "bands" entry maps each passband to its
+        correction expressions, conditions and optional validity range.
+        """
+        return deepcopy(self.value.get_polynomial_standardisation())
+
     def get_system_full_label(self):
         """Return the release-prefixed column label, including USER and version when applicable."""
         return f'{self.value.get_system_prefix()}_{self.value.get_system_label()}'
@@ -112,26 +120,29 @@ def _restore_system(public_name, name, is_builtin, release, systems_path):
     return AutoName('_PhotometricSystemMembers', [(public_name, value)])[public_name]
 
 
-def create_system(name, is_builtin, release, systems_path=None):
+def create_system(name, is_builtin, release, systems_path=None, c5ppv_version=None):
     """Load a regular or standardised filter from its base name and selection.
 
     Args:
         name (str): Base name. A case-sensitive Std suffix selects the
             standardised implementation, before any public version suffix.
         is_builtin (bool): Whether to load a bundled filter.
-        release (str): Gaia release, 'dr3'.
+        release (str): Gaia release, 'dr3' or 'dr4'.
         systems_path (str, pathlib.Path, mapping or None): Additional-filter
             selection path or snapshot. None uses the default selection path.
+        c5ppv_version (str or None): Optional built-in configuration variant.
 
     Returns:
         InternalPhotometricSystem: Loaded regular or standardised implementation.
     """
     if _system_is_standard(name):
         from .standardised_photometric_system import StandardisedPhotometricSystem as _StandardisedPhotometricSystem
-        return _StandardisedPhotometricSystem(name, is_builtin=is_builtin, release=release, config_file=systems_path)
+        return _StandardisedPhotometricSystem(name, is_builtin=is_builtin, release=release, config_file=systems_path,
+                                              c5ppv_version=c5ppv_version)
 
     from .regular_photometric_system import RegularPhotometricSystem as _RegularPhotometricSystem
-    return _RegularPhotometricSystem(name, is_builtin=is_builtin, release=release, config_file=systems_path)
+    return _RegularPhotometricSystem(name, is_builtin=is_builtin, release=release, config_file=systems_path,
+                                     c5ppv_version=c5ppv_version)
 
 
 class LazyPhotometricSystem:
@@ -153,8 +164,12 @@ class LazyPhotometricSystem:
     def system(self):
         """Return the loaded implementation, creating and caching it on first access."""
         if self._system is None:
-            self._system = create_system(self.name, is_builtin=self.is_builtin, release=self.release,
-                                         systems_path=self.systems_path)
+            self._system = create_system(
+                self.name,
+                is_builtin=self.is_builtin,
+                release=self.release,
+                systems_path=self.systems_path,
+            )
         return self._system
 
     def get_system_name(self):
@@ -230,10 +245,11 @@ def _get_available_systems(config_file=None):
             path or snapshot; None uses the default selection path.
 
     Returns:
-        dict: dr3 map to lists of built-in base names; USER maps to
+        dict: dr3 and dr4 map to lists of built-in base names; USER maps to
         per-file additional-filter records.
     """
     return {RELEASES.dr3: _get_built_in_systems_base_names(release=RELEASES.dr3),
+            RELEASES.dr4: _get_built_in_systems_base_names(release=RELEASES.dr4),
             ADDITIONAL_SYSTEM_PREFIX: get_additional_filter_records(config_file)}
 
 
@@ -346,20 +362,22 @@ class PhotometricSystemRegistry:
         return (_get_registry, ())
 
     def get_available_systems(self, *, grouped: bool = True) -> str:
-        """Return current public identifiers under DR3, and Additional systems.
+        """Return current public identifiers under DR3, DR4 and Additional systems.
         In grouped mode, index by a case-insensitive group name (such as
-        'dr3') to get a list of identifiers. 'Additional systems' gives an empty
+        'dr4') to get a list of identifiers. 'Additional systems' gives an empty
         list when none are loaded. Set grouped=False for a comma-separated string.
         """
         u_dr3 = RELEASES.dr3.upper()
+        u_dr4 = RELEASES.dr4.upper()
         members = self._members
         if not grouped:
             return ', '.join(members)
-        groups = {u_dr3: [], ADDITIONAL_SYSTEM_PREFIX: []}
+        groups = {u_dr3: [], u_dr4: [], ADDITIONAL_SYSTEM_PREFIX: []}
         for name in members:
             groups[name.partition('_')[0]].append(name)
         headings = {
             u_dr3: u_dr3,
+            u_dr4: u_dr4,
             ADDITIONAL_SYSTEM_PREFIX: 'Additional systems'
         }
         display = '\n\n'.join(
@@ -396,7 +414,8 @@ def load_additional_systems(_systems_path=None):
     Args:
         _systems_path (str, pathlib.Path or None): Single filter file or directory
             searched recursively. If omitted, prompt for a path. Supported names
-            are <system>.gaiaxpy_dr3_<version>.xml, ignoring case.
+            are <system>.gaiaxpy_dr3_<version>.xml and
+            <system>.gaiaxpy_dr4_<version>.yaml/.yml, ignoring case.
 
     Returns:
         PhotometricSystemRegistry: The shared PhotometricSystem object with the
@@ -417,7 +436,7 @@ def load_additional_systems(_systems_path=None):
         explicitly selected file must be supported. Filter files are not modified.
 
         Each additional identifier includes USER, release, name and version,
-        for example PhotometricSystem.USER_DR3_Example_v1. There are no
+        for example PhotometricSystem.USER_DR4_Example_v1. There are no
         unversioned aliases. Multiple versions can coexist. Metadata is optional
         for additional filters; their origin does not affect loading.
     """

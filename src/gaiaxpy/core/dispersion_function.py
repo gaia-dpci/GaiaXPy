@@ -2,7 +2,7 @@
 
 The conversion uses release-specific tabulated dispersion files distributed
 with GaiaXPy. BP and RP each have forward and inverse linear interpolators;
-values outside the tabulated coordinate bounds are linearly extrapolated.
+values outside the tabulated coordinate bounds raise ValueError.
 
 The table and interpolators are cached in memory. The range helpers report the
 configured BP/RP wavelength endpoints and their converted coordinates. Those
@@ -24,7 +24,7 @@ from gaiaxpy.core.generic_functions import parse_band
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.core.release_resolution import parse_release
-from gaiaxpy.core.satellite import BANDS, BP_WL_DR3, RP_WL_DR3
+from gaiaxpy.core.satellite import BANDS, BP_WL_DR3, RP_WL_DR3, BP_WL_DR4, RP_WL_DR4
 
 
 @lru_cache(maxsize=None)
@@ -32,7 +32,7 @@ def read_config_file(release):
     """Read and cache the dispersion table selected for a release.
 
     Args:
-        release (str): Gaia release label, 'dr3', ignoring case.
+        release (str): Gaia release label, 'dr3' or 'dr4', ignoring case.
 
     Returns:
         pandas.DataFrame: Table with wl_nm, bp_pwl and rp_pwl columns. The cached
@@ -56,7 +56,8 @@ def read_config_file(release):
 
 
 __WL_RANGES = {
-    RELEASES.dr3: {BANDS.bp: BP_WL_DR3, BANDS.rp: RP_WL_DR3}
+    RELEASES.dr3: {BANDS.bp: BP_WL_DR3, BANDS.rp: RP_WL_DR3},
+    RELEASES.dr4: {BANDS.bp: BP_WL_DR4, BANDS.rp: RP_WL_DR4},
 }
 
 
@@ -72,18 +73,20 @@ def generate_bp_conversion(release):
         followed by wavelength in nm to pseudo-wavelength.
 
     Notes:
-        The BP columns are copied from the table. They are reversed for the
-        pseudo-wavelength-to-wavelength interpolator. Both interpolators use
-        linear extrapolation outside their input-coordinate bounds.
+        Rows with missing bp_pwl values are excluded before building the
+        interpolators. The BP dispersion relation is decreasing with wavelength.
+        Both arrays are therefore reversed when constructing the
+        pseudo-wavelength-to-wavelength interpolator so that its input coordinates
+        are in ascending order.
     """
     df = read_config_file(release)
-    wl = df['wl_nm'].copy()
-    pwl = df['bp_pwl'].copy()
-    flipped_pwl = np.flipud(df['bp_pwl'].copy())
-    flipped_wl = np.flipud(df['wl_nm'].copy())
-    bp_pwl_to_wl = interpolate.interp1d(flipped_pwl, flipped_wl, kind='linear', bounds_error=False,
-                                        fill_value='extrapolate')
-    bp_wl_to_pwl = interpolate.interp1d(wl, pwl, kind='linear', bounds_error=False, fill_value='extrapolate')
+    df_not_nan = df[df['bp_pwl'].notna()]
+    wl = df_not_nan['wl_nm'].copy()
+    pwl = df_not_nan['bp_pwl'].copy()
+    flipped_pwl = np.flipud(pwl)
+    flipped_wl = np.flipud(wl)
+    bp_pwl_to_wl = interpolate.interp1d(flipped_pwl, flipped_wl, kind='linear', bounds_error=True)
+    bp_wl_to_pwl = interpolate.interp1d(wl, pwl, kind='linear', bounds_error=True)
     return bp_pwl_to_wl, bp_wl_to_pwl
 
 
@@ -100,15 +103,14 @@ def generate_rp_conversion(release):
 
     Notes:
         Rows with missing rp_pwl values are excluded before building the
-        interpolators. Both use linear extrapolation outside their coordinate
-        bounds.
+        interpolators. Both reject values outside their coordinate bounds.
     """
     df = read_config_file(release)
     df_not_nan = df[df['rp_pwl'].notna()]
     wl = df_not_nan['wl_nm'].copy()
     pwl = df_not_nan['rp_pwl'].copy()
-    rp_pwl_to_wl = interpolate.interp1d(pwl, wl, kind='linear', bounds_error=False, fill_value='extrapolate')
-    rp_wl_to_pwl = interpolate.interp1d(wl, pwl, kind='linear', bounds_error=False, fill_value='extrapolate')
+    rp_pwl_to_wl = interpolate.interp1d(pwl, wl, kind='linear', bounds_error=True)
+    rp_wl_to_pwl = interpolate.interp1d(wl, pwl, kind='linear', bounds_error=True)
     return rp_pwl_to_wl, rp_wl_to_pwl
 
 
@@ -141,7 +143,8 @@ def pwl_to_wl(band, pwl, release):
         band (str): BP or RP; case is ignored. A one-element string list is
             also accepted by the shared band parser.
         pwl (float, list or numpy.ndarray): Coordinate or coordinates to convert.
-        release (str): Gaia release selecting the tabulated dispersion relation: 'dr3', ignoring case.
+        release (str): Gaia release selecting the tabulated dispersion relation:
+        'dr3' or 'dr4', ignoring case.
 
     Returns:
         float or numpy.ndarray: Wavelength in nm. Scalar input gives a Python
@@ -150,12 +153,12 @@ def pwl_to_wl(band, pwl, release):
     Raises:
         InvalidBandError: The photometer label is unrecognised.
         InvalidReleaseError: The release label is unrecognised.
+        ValueError: Any input coordinate is outside the tabulated bounds.
 
     Notes:
         The conversion is piecewise linear in the supplied table. Outside its
-        tabulated pseudo-wavelength bounds, linear extrapolation is used rather
-        than an out-of-range error. The configured ranges reported by wl_range
-        and pwl_range are not enforced by this function.
+        tabulated pseudo-wavelength bounds, a ValueError is raised.
+        The configured ranges reported by wl_range and pwl_range are not enforced.
     """
     band = parse_band(band)
     release = parse_release(release)
@@ -170,7 +173,8 @@ def wl_to_pwl(band, wl, release):
         band (str): BP or RP, ignoring case. A one-element string list is also
             accepted by the shared band parser.
         wl (float, list or numpy.ndarray): Wavelength or wavelengths in nm.
-        release (str): Gaia release selecting the tabulated dispersion relation: 'dr3', ignoring case.
+        release (str): Gaia release selecting the tabulated dispersion relation:
+            'dr3' or 'dr4', ignoring case.
 
     Returns:
         float or numpy.ndarray: Pseudo-wavelength coordinates. Scalar input
@@ -180,12 +184,12 @@ def wl_to_pwl(band, wl, release):
     Raises:
         InvalidBandError: The photometer label is unrecognised.
         InvalidReleaseError: The release label is unrecognised.
+        ValueError: Any input coordinate is outside the tabulated bounds.
 
     Notes:
         The conversion is piecewise linear in the supplied table. Outside its
-        tabulated wavelength bounds, linear extrapolation is used rather than
-        an out-of-range error. The configured BP/RP wavelength ranges are not
-        enforced here.
+        tabulated wavelength bounds, a ValueError is raised.
+        The configured BP/RP wavelength ranges are not enforced here.
     """
     band = parse_band(band)
     release = parse_release(release)
@@ -198,7 +202,7 @@ def pwl_range(band, release):
 
     Args:
         band (str): BP or RP, ignoring case.
-        release (str): 'dr3', ignoring case.
+        release (str): 'dr3' or 'dr4', ignoring case.
 
     Returns:
         list[float]: Two coordinates, corresponding first to the configured low
@@ -226,7 +230,7 @@ def wl_range(band, release):
 
     Args:
         band (str): BP or RP, ignoring case.
-        release (str): 'dr3', ignoring case.
+        release (str): 'dr3' or 'dr4', ignoring case.
 
     Returns:
         WLRange: Named tuple with low and high wavelength endpoints in nm,

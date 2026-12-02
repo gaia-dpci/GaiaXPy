@@ -160,6 +160,7 @@ class TestOverwritePolicy(unittest.TestCase):
             ('calibrator.calibrator', 'calibrate', '_calibrate', (None,)),
             ('converter.converter', 'convert', '_convert', (None,)),
             ('generator.generator', 'generate', '_generate', (None, None)),
+            ('simulator.simulator', 'simulate', '_simulate', (None, None)),
             ('error_correction.error_corrector', 'apply_error_correction', None, (None,)),
             ('colour_equation.xp_filter_system_colour_equation',
              'apply_colour_equation', '_apply_colour_equation', (None,))

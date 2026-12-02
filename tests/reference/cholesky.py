@@ -16,22 +16,21 @@ from tests.utils.utils import parse_matrices, dr3_missing_bp_source_id
 """
 cholesky_converters = dict([(column, lambda x: parse_matrices(x)) for column in ['bp_inverse_covariance',
                                                                                  'rp_inverse_covariance']])
-cholesky_solution = pd.read_csv(cholesky_solution_path,
-                                converters=cholesky_converters, **CSV_FLOAT_PRECISION_KWARGS)
+cholesky_solution = pd.read_csv(cholesky_solution_path, **CSV_FLOAT_PRECISION_KWARGS,
+                                converters=cholesky_converters)
 
 solution_array_columns = [f'{band}_inverse_square_root_covariance_matrix' for band in BANDS]
 solution_converters = dict([(column, lambda x: parse_matrices(x)) for column in solution_array_columns])
 # No missing inv sqrt
-inv_sqrt_cov_matrix_sol_no_missing_df = pd.read_csv(inv_sqrt_cov_matrix_no_missing_path, converters=solution_converters,
-                                                    **CSV_FLOAT_PRECISION_KWARGS)
+inv_sqrt_cov_matrix_sol_no_missing_df = pd.read_csv(inv_sqrt_cov_matrix_no_missing_path,
+                                                    **CSV_FLOAT_PRECISION_KWARGS, converters=solution_converters)
 # With missing inv sqrt
 inv_sqrt_cov_matrix_sol_with_missing_df = pd.read_csv(inv_sqrt_cov_matrix_with_missing_path,
                                                       converters=solution_converters, **CSV_FLOAT_PRECISION_KWARGS)
 # With missing cov
-inv_cov_with_missing_df = pd.read_csv(inv_cov_with_missing_path,
+inv_cov_with_missing_df = pd.read_csv(inv_cov_with_missing_path, **CSV_FLOAT_PRECISION_KWARGS,
                                       converters=dict([(column, lambda x: parse_matrices(x)) for column in
-                                                       [f'{band}_inverse_covariance' for band in BANDS]]),
-                                      **CSV_FLOAT_PRECISION_KWARGS)
+                                                       [f'{band}_inverse_covariance' for band in BANDS]]))
 # With missing
 input_array_columns = ['bp_coefficients', 'bp_coefficient_errors', 'bp_coefficient_correlations', 'rp_coefficients',
                        'rp_coefficient_errors', 'rp_coefficient_correlations']

@@ -68,11 +68,11 @@ def prepare_login_arguments(user, password, credentials_file, release):
         password (str or None): Cosmos password; requires user.
         credentials_file (str or pathlib.Path or None): Two-line credentials
             file, used instead of user and password.
-        release (str): Release used to determine whether login is required.
+        release (str): Release included in an authentication error.
 
     Returns:
         dict: Arguments for GaiaClass.login, or an empty dictionary for anonymous
-        access when no username is supplied and the release is not restricted.
+        access when no credentials are supplied.
 
     Raises:
         ValueError: Credential options conflict, a supplied username or password
@@ -90,14 +90,13 @@ def prepare_login_arguments(user, password, credentials_file, release):
     if credentials_file is not None:
         return {'credentials_file': _validate_credentials_file(credentials_file)}
     if password is not None and user is None:
-        raise ValueError('A password was supplied without a username. Supply username as well, '
-                         'or omit both to sign in interactively.')
+        raise ValueError('A password was supplied without a username. Supply username as well.')
     if user is not None and (not isinstance(user, str) or not user.strip()):
         raise ValueError('Cosmos username must be a non-empty string.')
     if password is not None and (not isinstance(password, str) or not password.strip()):
         raise ValueError('Cosmos password must be a non-empty string.')
     if user is None:
-        return {}  # Preserve anonymous access to public DR3 data.
+        return {}
     if password is not None:
         return {'user': user, 'password': password}
     if not _can_prompt():
@@ -105,10 +104,6 @@ def prepare_login_arguments(user, password, credentials_file, release):
 
     print('Please enter your Cosmos password to sign in to the Gaia Archive.')
     try:
-        if user is None:
-            user = input('Cosmos username: ').strip()
-            if not user:
-                raise ArchiveAuthenticationError(release, reason='Login cancelled: no username was entered.')
         # getpass otherwise falls back to visible input if hidden input is unavailable.
         with warnings.catch_warnings():
             warnings.simplefilter('error', getpass.GetPassWarning)

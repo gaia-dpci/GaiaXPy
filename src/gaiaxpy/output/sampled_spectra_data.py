@@ -1,6 +1,6 @@
 """Save sampled spectra from calibrate and convert, along with their sampling.
 
-CSV and Avro use separate sampling files; ECSV, FITS and XML/VOTable
+CSV and Avro use separate sampling files; ECSV, FITS, XML/VOTable and Parquet
 store the sampling within the main output. GaiaXPy metadata is saved separately
 for CSV and embedded for the other formats. The Gaia Archive does not distribute
 Avro files. Avro support is intended for internal use only.
@@ -12,11 +12,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from astropy.io import fits
 from astropy.io.votable.tree import Field, Param, Resource, VOTableFile
 from astropy.units import UnitsWarning
 from fastavro import parse_schema, writer
 from fastavro.validation import validate_many
+from pyarrow import Table
 
 from gaiaxpy.core.output_metadata import OUTPUT_METADATA_KEY
 from .metadata import (FITS_METADATA_KEY, encode_output_metadata, escape_xml_metadata,
@@ -247,6 +249,44 @@ class SampledSpectraData(OutputData):
         # Write the file and replace it if it already exists
         full_output_path = _prepare_output_path(output_path, output_file, 'fits')
         hdul.writeto(full_output_path, overwrite=True)
+
+    def _save_parquet(self, output_path, output_file):
+        """Write sampled spectra as a Parquet table with schema metadata.
+
+        Args:
+            output_path (str or pathlib.Path): Destination directory.
+            output_file (str): Filename stem without the format extension.
+
+        Notes:
+            Sampling is JSON-encoded under the positions schema key. GaiaXPy metadata
+            is stored under its dedicated schema key rather than in the pandas attrs
+            copy. A class-valued data_type attr is represented by its qualified name.
+        """
+        import json
+
+        full_output_path = _prepare_output_path(output_path, output_file, 'parquet')
+
+        spectra_df = self.data.copy()
+        spectra_df.attrs = dict(spectra_df.attrs)
+        metadata_json = encode_output_metadata(spectra_df)
+        # Store once in the dedicated schema key.
+        spectra_df.attrs.pop(OUTPUT_METADATA_KEY, None)
+        positions = _array_to_standard(self.positions)
+
+        data_type = spectra_df.attrs.get('data_type')
+        if isinstance(data_type, type):
+            spectra_df.attrs['data_type'] = f'{data_type.__module__}.{data_type.__name__}'
+
+        table = Table.from_pandas(spectra_df)
+
+        metadata = dict(table.schema.metadata or {})
+        if metadata_json is not None:
+            metadata[OUTPUT_METADATA_KEY.encode()] = metadata_json.encode('utf-8')
+        positions = np.asarray(positions).tolist()
+        metadata[b'positions'] = json.dumps(positions).encode('utf-8')
+        table = table.replace_schema_metadata(metadata)
+
+        pq.write_table(table, full_output_path)
 
     def _save_xml(self, output_path, output_file):
         """Write sampled spectra and their sampling as an XML/VOTable.

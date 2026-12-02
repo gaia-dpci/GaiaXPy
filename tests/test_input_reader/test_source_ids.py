@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from astropy.table import Table
 
-from gaiaxpy import calibrate, convert, generate
+from gaiaxpy import calibrate, convert, generate, load_epoch_spectra
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.input_reader.archive_reader import ArchiveReader
 from gaiaxpy.input_reader.input_reader import InputReader
@@ -44,12 +44,13 @@ def test_string_and_mixed_ids_are_normalised_without_precision_loss(sources, exp
 @pytest.mark.parametrize('bad', ['', ' ', '1.0', '1e3', '1_000', '1 2', '+', 'abc', b'123',
                                  "1); DROP TABLE stars;--", 1.0, np.float64(1),
                                  True, np.bool_(False), None, np.nan])
-@pytest.mark.parametrize('function', [convert])
+@pytest.mark.parametrize('function', [convert, load_epoch_spectra])
 def test_invalid_ids_fail_before_archive_connection(mocker, bad, function):
     connect = mocker.patch.object(ArchiveReader, '_get_archive_client',
                                   side_effect=AssertionError('Unexpected Archive connection'))
     with pytest.raises(TypeError, match='must contain only integers'):
-        InputReader([123, bad], function, truncation=False, release=RELEASES.dr3).read()
+        InputReader([123, bad], function, truncation=False, input_correction=False,
+                    release=RELEASES.dr4).read()
     connect.assert_not_called()
 
 
@@ -67,7 +68,7 @@ def test_invalid_selection_forms_are_rejected(sources):
         validate_source_ids(sources)
 
 
-@pytest.mark.parametrize('function', [calibrate, convert, generate])
+@pytest.mark.parametrize('function', [calibrate, convert, generate, load_epoch_spectra])
 @pytest.mark.parametrize('sources', [['9007199254740993', '7'],
                                      ('9007199254740993', np.int64(7))])
 def test_string_selections_reach_archive_as_integers(mocker, function, sources):
@@ -77,7 +78,8 @@ def test_string_selections_reach_archive_as_integers(mocker, function, sources):
     mocker.patch.object(ArchiveReader, '_get_result_data', return_value=data)
     reader = mocker.patch('gaiaxpy.input_reader.list_reader.DataFrameReader')
     reader.return_value.read.return_value = (data, None)
-    InputReader(sources, function, truncation=False, release=RELEASES.dr3).read()
+    InputReader(sources, function, truncation=False, input_correction=False,
+                release=RELEASES.dr4).read()
     assert client.load_data.call_args.kwargs['ids'] == [9007199254740993, 7]
 
 
@@ -104,13 +106,13 @@ def test_query_result_string_ids_reach_datalink_as_integers(mocker):
     assert client.load_data.call_args.kwargs['ids'] == expected
 
 
-def test_adql_uses_marker_without_rewriting_query(mocker):
-    query = "select source_id from gaiadr3.gaia_source where designation = 'selection--test'"
+def test_epoch_adql_uses_marker_without_rewriting_query(mocker):
+    query = "select source_id from gaiadr4.gaia_source where designation = 'selection--test'"
     client = Mock()
     client.launch_job_async.side_effect = RuntimeError('Stop before retrieval')
     mocker.patch.object(ArchiveReader, '_get_archive_client', return_value=client)
     with pytest.raises(RuntimeError, match='Stop before retrieval'):
-        calibrate(query, save_file=False)
+        load_epoch_spectra(query)
     submitted = client.launch_job_async.call_args.args[0]
     marker, original = submitted.split('\n', 1)
     assert marker.startswith('--This query was launched from within GaiaXPy ')

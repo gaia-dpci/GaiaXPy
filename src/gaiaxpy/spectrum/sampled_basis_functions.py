@@ -8,12 +8,15 @@ pseudo-wavelength positions; external calibration uses wavelengths in nm.
 import functools
 
 import numpy as np
+from scipy.interpolate import BSpline, CubicSpline
 from scipy.special import eval_hermite, gamma
 
 from gaiaxpy.core import satellite
 from gaiaxpy.core.custom_errors import InvalidReleaseError
+from gaiaxpy.core.generic_functions import parse_config
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.nature import HC
+from gaiaxpy.core.satellite import BANDS
 
 sqrt_4_pi = np.pi ** (-0.25)
 
@@ -52,6 +55,49 @@ def _get_evaluated_column(basis, wavelength_value, transf_matr, inv_bases_coeffs
     return projected * scale
 
 
+def get_bspline_design_matrix(wavelength, weights, xp_config, ext_inst_model):
+    """Build the DR4 external-calibration matrix on a wavelength grid.
+
+    Args:
+        wavelength (numpy.ndarray): One-dimensional grid in nm.
+        weights (numpy.ndarray): Band weights on the grid. Only strictly positive
+            weights trigger evaluation; their magnitudes are not applied here.
+        xp_config (object): Band configuration with knots, spline order,
+            transformedSetDimension and transformationMatrix.
+        ext_inst_model (object): Band model containing response, dispersion and
+            inverse-basis coefficients.
+
+    Returns:
+        numpy.ndarray: Matrix of shape (n_bases, n_wavelengths). Columns at
+        non-positive weights remain zero.
+
+    Notes:
+        Configuration order is converted to SciPy degree by subtracting one.
+        Dispersion and response use natural cubic splines. Both the B-spline
+        basis and cubic interpolators permit extrapolation.
+    """
+    knots = np.array(xp_config.knots)
+    order = xp_config.order
+    bspline = BSpline(knots, np.eye(len(knots) - order), order - 1, extrapolate=True)
+    n_bases = xp_config.transformedSetDimension
+    n_samples = len(wavelength)
+    inv_bases_coeffs = ext_inst_model.bases.inverseBasesCoefficients
+    transf_matrix = np.array(xp_config.transformationMatrix).reshape(n_bases, n_bases)
+
+    # natural bc means second derivative = 0 at boundaries
+    wl_interpolator = CubicSpline(ext_inst_model.response['wavelength'],
+                                  ext_inst_model.dispersion['pseudo-wavelength'], bc_type='natural')
+    resp_interpolator = CubicSpline(ext_inst_model.response['wavelength'],
+                                    ext_inst_model.response['response'], bc_type='natural')
+
+    m = np.zeros((n_bases, n_samples), dtype=float)
+    valid_weight_indices = np.flatnonzero(weights > 0.0)
+    for i in valid_weight_indices:
+        m[:, i] = _get_evaluated_column(bspline, wavelength[i], transf_matrix, inv_bases_coeffs, wl_interpolator,
+                                        resp_interpolator)
+    return m
+
+
 class SampledBasisFunctions:
     """Store a sample grid and its basis-by-sample design matrix.
 
@@ -83,21 +129,23 @@ class SampledBasisFunctions:
             external_instrument_model (dict): Band models containing dispersion,
                 response and inverse-basis configuration.
             xp (str): Lowercase 'bp' or 'rp', used to select the model and weights.
-            release (str or None): Explicitly select 'dr3'. None is not
+            release (str or None): Explicitly select 'dr3' or 'dr4'. None is not
                 inferred and raises InvalidReleaseError.
-            bases_file (str or pathlib.Path or None): Must be None for DR3.
+            bases_file (str or pathlib.Path or None): DR4 B-spline configuration.
+                Required for DR4 and must be None for DR3.
 
         Returns:
             SampledBasisFunctions: Grid and externally calibrated design matrix.
 
         Raises:
             ValueError: A bases_file is supplied for DR3.
-            InvalidReleaseError: release is not 'dr3'.
+            InvalidReleaseError: release is not 'dr3' or 'dr4'.
 
         Notes:
             DR3 evaluates Hermite functions and applies the model response and pupil
-            area normalisation. File-reading and model-configuration errors are
-            reported to the caller.
+            area normalisation. DR4 uses the configured B-splines and its response
+            scaling. File-reading and model-configuration errors are reported to
+            the caller.
         """
         xp_weights = weights[xp]
         xp_ext_instr_model = external_instrument_model[xp]
@@ -127,13 +175,17 @@ class SampledBasisFunctions:
             _design_matrix = xp_ext_instr_model.bases['inverseBasesCoefficients'] @ evaluated_bases.T
             transformed_design_matrix = bases_transformation @ _design_matrix
             design_matrix = transformed_design_matrix[:xp_ext_instr_model.bases['nBases']] * norm
+        elif release == RELEASES.dr4:
+            spline_config = parse_config(bases_file).basisDefinition.spline
+            spline_xp_config = spline_config.bpConfig if xp == BANDS.bp else spline_config.rpConfig
+            design_matrix = get_bspline_design_matrix(sampling, xp_weights, spline_xp_config, xp_ext_instr_model)
         else:
             raise InvalidReleaseError(release)
         return cls(sampling, design_matrix=design_matrix)
 
     @classmethod
     def from_config(cls, sampling, bases_config):
-        """Evaluate configured Hermite bases on a pseudo-wavelength grid.
+        """Evaluate configured Hermite or B-spline bases on a pseudo-wavelength grid.
 
         Args:
             sampling (numpy.ndarray): One-dimensional pseudo-wavelength positions.
@@ -144,7 +196,8 @@ class SampledBasisFunctions:
             SampledBasisFunctions: Grid and calculated basis-by-sample matrix.
 
         Raises:
-            ValueError: The configuration is not a supported Hermite configuration.
+            ValueError: The configuration is unsupported or contains multiple
+                B-spline rows.
         """
         design_matrix = populate_design_matrix(sampling, bases_config)
         return cls(sampling, design_matrix=design_matrix)
@@ -220,21 +273,26 @@ def populate_design_matrix(sampling_grid, bases_config):
 
     Args:
         sampling_grid (numpy.ndarray): One-dimensional pseudo-wavelength grid.
-        bases_config (pandas.DataFrame): Hermite configuration with dimension,
-            transformedSetDimension, range, normalizedRange and
-            transformationMatrix fields.
+        bases_config (pandas.DataFrame): Hermite or B-spline configuration.
+            Hermite fields include dimension, transformedSetDimension, range,
+            normalizedRange and transformationMatrix. B-splines require one
+            row with knots and order; a transformationMatrix and its
+            transformedSetDimension may also be supplied.
 
     Returns:
         numpy.ndarray: Matrix of shape (n_output_bases, n_samples), with the
-        configured transformation applied.
+        configured transformation applied. B-splines without a transformation
+        retain the full untransformed basis.
 
     Raises:
-        ValueError: No supported Hermite basis configuration is recognised.
+        ValueError: Multiple B-spline rows are supplied or no supported basis
+            configuration is recognised.
 
     Notes:
-        The grid is rescaled to the configured normalised range.
-        Missing fields and incompatible array shapes raise errors from the
-        underlying lookup or calculation.
+        The Hermite grid is rescaled to the configured normalised range.
+        B-spline order is degree + 1, and SciPy evaluation extrapolates beyond
+        the base interval. Missing fields and incompatible array shapes raise
+        errors from the underlying lookup or calculation.
     """
 
     def __psi(n, x):
@@ -258,5 +316,26 @@ def populate_design_matrix(sampling_grid, bases_config):
 
         design_matrix = __psi(np.arange(dimension)[None, :], rescaled_pwl[:, None])
         return bases_transformation @ design_matrix.T
+
+    if 'knots' in bc_columns:  # B-spline
+        if len(bases_config) != 1:
+            raise ValueError('Only one row should be accepted at a time.')
+
+        row_config = bases_config.iloc[0]
+        knots = np.asarray(row_config['knots'])
+        order = int(row_config['order'])
+        n_bases = len(knots) - order
+
+        if 'transformationMatrix' in bc_columns:
+            transformed_set_dimension = int(row_config['transformedSetDimension'])
+            bases_transformation = np.asarray(row_config['transformationMatrix']).reshape(
+                transformed_set_dimension, n_bases)
+        else:
+            bases_transformation = np.identity(n_bases)
+
+        basis = BSpline(knots, np.eye(n_bases), order - 1, extrapolate=True)
+        design_matrix = np.asarray([basis(position) for position in sampling_grid]).T
+
+        return bases_transformation @ design_matrix
 
     raise ValueError('Design matrix cannot be populated from the given configuration.')

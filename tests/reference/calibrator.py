@@ -26,16 +26,16 @@ sol_with_covariance_sampling_array = pos_file_to_array(cal_sol_with_covariance_s
 =====================
 """
 # Default model
-solution_default_df = pd.read_csv(cal_sol_default_path,
-                                  converters=calibrator_sol_converters, **CSV_FLOAT_PRECISION_KWARGS)
-solution_custom_df = pd.read_csv(cal_sol_custom_path,
-                                 converters=calibrator_sol_converters, **CSV_FLOAT_PRECISION_KWARGS)
+solution_default_df = pd.read_csv(cal_sol_default_path, **CSV_FLOAT_PRECISION_KWARGS,
+                                  converters=calibrator_sol_converters)
+solution_custom_df = pd.read_csv(cal_sol_custom_path, **CSV_FLOAT_PRECISION_KWARGS,
+                                 converters=calibrator_sol_converters)
 # With missing
-with_missing_solution_df = pd.read_csv(cal_sol_with_missing_path,
-                                       converters=calibrator_sol_converters, **CSV_FLOAT_PRECISION_KWARGS)
+with_missing_solution_df = pd.read_csv(cal_sol_with_missing_path, **CSV_FLOAT_PRECISION_KWARGS,
+                                       converters=calibrator_sol_converters)
 # Isolated missing
 missing_solution_df = with_missing_solution_df[with_missing_solution_df['source_id'] ==
                                                dr3_missing_bp_source_id].reset_index(drop=True)
 # With truncation
-truncation_default_solution_df = pd.read_csv(cal_sol_with_truncation_path,
-                                             converters=calibrator_sol_converters, **CSV_FLOAT_PRECISION_KWARGS)
+truncation_default_solution_df = pd.read_csv(cal_sol_with_truncation_path, **CSV_FLOAT_PRECISION_KWARGS,
+                                             converters=calibrator_sol_converters)

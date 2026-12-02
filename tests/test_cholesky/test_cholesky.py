@@ -7,7 +7,6 @@ import pytest
 from gaiaxpy import get_chi2, get_inverse_covariance_matrix
 from gaiaxpy.cholesky.cholesky import (get_inverse_square_root_covariance_matrix,
                                        _get_inverse_square_root_covariance_matrix_aux)
-from gaiaxpy.core.custom_errors import InvalidReleaseError
 from gaiaxpy.core.generic_functions import str_to_array, array_to_symmetric_matrix
 from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.core.satellite import BANDS
@@ -34,13 +33,14 @@ def test_inverse_covariance_matrix_file_from_df_numpy_array():
 
 
 def test_inverse_covariance_matrix_file_from_df_numpy_matrix():
-    df, _, _ = InputReader(dr3_with_missing_bp_csv_file, get_inverse_covariance_matrix, truncation=False).read()
+    df, _, _ = InputReader(dr3_with_missing_bp_csv_file, get_inverse_covariance_matrix, truncation=False,
+                           input_correction=True).read()
     inverse_df = get_inverse_covariance_matrix(df)
     pdt.assert_frame_equal(inverse_df, cholesky_solution, rtol=_rtol, atol=_atol)
 
 
-@pytest.mark.parametrize('input_data', [dr3_with_missing_bp_xml_binary_file,
-                                        pd.read_csv(dr3_with_missing_bp_csv_file, **CSV_FLOAT_PRECISION_KWARGS)])
+@pytest.mark.parametrize('input_data', [dr3_with_missing_bp_xml_binary_file, pd.read_csv(dr3_with_missing_bp_csv_file,
+                                                                                         **CSV_FLOAT_PRECISION_KWARGS)])
 def test_inverse_covariance_matrix(input_data):
     inverse_df = get_inverse_covariance_matrix(input_data)
     pdt.assert_frame_equal(inverse_df, cholesky_solution, rtol=_rtol, atol=_atol)
@@ -99,7 +99,7 @@ def test_external_inverse_square_root_covariance_matrix_one_row_one_band_input()
                                            (dr3_with_missing_bp_csv_file, inv_sqrt_cov_matrix_sol_with_missing_df)])
 def test_internal_inverse_square_root_covariance_matrix_no_missing_bands(file, solution):
     parsed_input_data, extension, _ = InputReader(dr3_mean_spectra_csv_file, get_inverse_square_root_covariance_matrix,
-                                                  truncation=False).read()
+                                                  truncation=False, input_correction=True).read()
     output_columns = ['source_id', 'bp_inverse_square_root_covariance_matrix',
                       'rp_inverse_square_root_covariance_matrix']
     bands_output = []
@@ -136,5 +136,5 @@ def test_cholesky_accepts_matching_explicit_release(function):
 
 @pytest.mark.parametrize('function', [get_inverse_covariance_matrix, get_inverse_square_root_covariance_matrix])
 def test_cholesky_rejects_release_mismatch(function):
-    with pytest.raises(InvalidReleaseError):
+    with pytest.raises(ValueError, match="selected release is 'dr4'.*identified as 'dr3'"):
         function(dr3_mean_spectra_csv_file, release='dr4')

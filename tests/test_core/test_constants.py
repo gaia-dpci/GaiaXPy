@@ -1,6 +1,6 @@
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.nature import PLANCK, C
-from gaiaxpy.core.satellite import TELESCOPE_PUPIL_AREA, BP_WL_DR3, RP_WL_DR3, BANDS
+from gaiaxpy.core.satellite import TELESCOPE_PUPIL_AREA, BP_WL_DR3, RP_WL_DR3, BANDS, BP_WL_DR4, RP_WL_DR4
 from gaiaxpy.core.server import gaia_server, get_release_for_archive
 
 
@@ -15,6 +15,10 @@ def test_satellite():
     assert BP_WL_DR3[1] == 643
     assert RP_WL_DR3[0] == 635
     assert RP_WL_DR3[1] == 1020
+    assert BP_WL_DR4[0] == 336
+    assert BP_WL_DR4[1] == 642
+    assert RP_WL_DR4[0] == 634
+    assert RP_WL_DR4[1] == 1020
     assert BANDS.bp == 'bp'
     assert BANDS.rp == 'rp'
 

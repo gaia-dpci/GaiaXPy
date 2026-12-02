@@ -52,7 +52,8 @@ def check_special_columns(columns, data, solution):
 def test_file_missing_bp():
     input_files = [dr3_with_missing_bp_csv_file, dr3_with_missing_bp_ecsv_file, dr3_with_missing_bp_xml_plain_file]
     for file in input_files:
-        parsed_data_file, _, _ = InputReader(file, convert, truncation=False, release=RELEASES.dr3).read()
+        parsed_data_file, _, _ = InputReader(file, convert, truncation=False, input_correction=True,
+                                             release=RELEASES.dr3).read()
         # Compare array cells numerically too.
         assert_dfs_equal(cast_nans(parsed_data_file).sort_index(axis=1),
                          cast_nans(input_reader_solution_df).sort_index(axis=1), rtol=_rtol, atol=_atol)
@@ -60,7 +61,7 @@ def test_file_missing_bp():
 
 def test_fits_file_missing_bp():
     parsed_data_file, _, _ = InputReader(dr3_with_missing_bp_fits_file, convert, truncation=False,
-                                         release=RELEASES.dr3).read()
+                                         input_correction=True, release=RELEASES.dr3).read()
     columns_to_drop = ['bp_coefficient_errors', 'bp_coefficient_correlations', 'rp_coefficient_errors']
     check_special_columns(columns_to_drop, parsed_data_file, input_reader_solution_df)
     parsed_data_file = parsed_data_file.drop(columns=columns_to_drop)
@@ -71,6 +72,7 @@ def test_fits_file_missing_bp():
 
 def test_xml_file_missing_bp():
     parsed_data_file, _, _ = InputReader(dr3_with_missing_bp_xml_binary_file, convert, truncation=False,
+                                         input_correction=True,
                                          release=RELEASES.dr3).read()
     columns_to_drop = ['bp_coefficients', 'bp_coefficient_errors', 'bp_coefficient_correlations',
                        'rp_coefficient_errors']

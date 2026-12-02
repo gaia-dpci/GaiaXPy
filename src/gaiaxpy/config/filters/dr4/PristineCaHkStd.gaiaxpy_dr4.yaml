@@ -1,0 +1,41 @@
+config:
+  solutionId: 4545785689505005571
+  bands:
+    n: 1
+    values: [CaHK]
+  XpSampling:
+    bpSampledBases:
+      dimension: 51
+      values: [5.95770573314e-21, -2.72755785992e-20, -5.63210804265e-20, 4.63681093707e-20, 3.7080778126e-20, -8.88646482026e-20, 3.0331478126e-20, 3.17154300886e-20, 3.51906688653e-20, -4.04160367085e-21, -1.22094467107e-21, -1.4907765569e-20, -1.70562048134e-23, 3.49869862833e-21, 3.45284093687e-20, -8.08963669107e-21, -1.04561989684e-20, 4.27908027557e-20, 9.79658968331e-22, 5.9146125981e-20, -3.74497432876e-21, 4.15595054328e-20, -3.68102781811e-20, -3.42369010379e-20, 3.06173891681e-20, -1.18872145373e-19, 1.11015948268e-19, -1.0048170952e-19, 1.52909078197e-20, 6.9807866187e-20, 2.70462495491e-19, 1.86331985801e-20, -9.29161775056e-20, -1.08778995896e-19, -1.57544001884e-19, -1.84297790505e-20, 6.25101921918e-20, -6.79431213923e-21, 8.8265593079e-20, -3.21534858108e-20, 4.94723661251e-20, -1.1171088077e-19, -9.3229754935e-20, -4.38213985777e-20, 7.4806079113e-21, 4.76053479255e-20, -4.84194840442e-21, 6.80695150745e-21, 1.03983387121e-21, -1.9797021846e-20, -9.64687388348e-21]
+    rpSampledBases:
+      dimension: 55
+      values: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  XpMerge:
+    sampleMeanWavelengths: [395.183]
+    bpWeights: [1.0]
+    rpWeights: [1.0]
+  fluxBias: [0.0]
+  zeropoints: [-25.3115]
+  polynomialStandardisation:
+    bands:
+      CaHK:
+        correction:
+          - expression: band_mag + (0.1609982 * power(bp_rp, 5) - 0.68499138 * power(bp_rp, 4) + 0.84498381 * power(bp_rp, 3)
+              - 0.15862712 * power(bp_rp, 2) - 0.13665091 * bp_rp + 0.03366156)
+        range: (bp_rp > -0.5) & (bp_rp < 2.2) & (g_mag > 9.5) & (g_mag < 18.0)
+gaiaxpy_metadata:
+  original_filename: PristineCaHkStd.gaiaxpy_dr4.yaml
+  data_release: dr4
+  component_type: photometric_filter
+  version: '1'
+  description: Synthetic photometry configuration for the standardised PristineCaHk
+    system.
+  reference: 'Bellazzini, M., et al. (2026). Gaia Data Release 4: Synthetic photometry
+    from Gaia BP/RP spectra and the Gaia-DR4 Synthetic Photometry Catalogue.'
+  schema_version: 1
+  changes:
+  - version: '1'
+    description: Initial version registration.
+  basis_type: basic
+  internal_identifiers:
+  - C5PPV-200

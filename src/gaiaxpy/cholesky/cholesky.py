@@ -70,15 +70,17 @@ def get_inverse_square_root_covariance_matrix(input_object: Union[list, Path, 'p
         input_object (str, pathlib.Path, pandas.DataFrame, list or tuple): Input
             continuous BP/RP mean spectra. Supply a local file, a DataFrame,
             a list or tuple of integer source IDs, or an ADQL query. Supported local
-            formats include CSV, ECSV, FITS and XML/VOTable, gzip inputs and
+            formats include CSV, ECSV, FITS, XML/VOTable and Parquet, gzip inputs and
             Archive ZIP files. Source-ID selections and queries retrieve Archive
             spectra. InputReader requires its usual continuous-spectrum fields
             for both photometers, including coefficient error information and
             standard deviations, even when one photometer is selected here.
         band (str or None): 'bp' or 'rp', ignoring case. None, the default,
             computes both photometers independently.
-        release (str or None): Gaia release. Defaults to 'dr3' when not specified.
-            When identifiable, the input release must match the selected release.
+        release (str or None): 'dr3' or 'dr4'. Required for source ID selections
+            and ADQL queries. For files and DataFrames, infer it from the input
+            when possible; otherwise supply it explicitly. A supplied release
+            must agree with the release identified from the data.
 
     Returns:
         pandas.DataFrame, numpy.ndarray or None: With exactly one input row and
@@ -92,14 +94,14 @@ def get_inverse_square_root_covariance_matrix(input_object: Union[list, Path, 'p
     Raises:
         InvalidBandError: A supplied band is unsupported.
         InvalidReleaseError: A supplied release is unsupported.
-        ValueError: Required input fields are missing, or supplied and
-            detected releases disagree.
+        ValueError: Required input fields are missing, the release cannot be
+            determined, or supplied and detected releases disagree.
     """
     release = parse_release(release)
     if band is not None:
         band = parse_band(band)
     parsed_input_data, extension, release = InputReader(input_object, get_inverse_square_root_covariance_matrix,
-                                                        truncation=False, release=release).read()
+                                                        truncation=False, input_correction=True, release=release).read()
     if band is None:
         bands_to_process = BANDS
         output_columns = ['source_id', 'bp_inverse_square_root_covariance_matrix',
@@ -164,8 +166,9 @@ def get_inverse_covariance_matrix(input_object: Union[list, Path, 'pd.DataFrame'
             fields for both photometers when only one is selected.
         band (str or None): 'bp' or 'rp', ignoring case. None computes both
             photometers independently.
-        release (str or None): Gaia release. Defaults to 'dr3' when not specified.
-            When identifiable, the input release must match the selected release.
+        release (str or None): 'dr3' or 'dr4'. Required for source ID lists or
+            tuples and ADQL queries. For files and DataFrames, infer it when possible;
+            otherwise supply it. Supplied and detected releases must agree.
 
     Returns:
         pandas.DataFrame, numpy.ndarray or None: For one source and one selected
@@ -182,7 +185,7 @@ def get_inverse_covariance_matrix(input_object: Union[list, Path, 'pd.DataFrame'
     release = parse_release(release)
     band = band if band is None else parse_band(band)
     parsed_input_data, extension, release = InputReader(input_object, get_inverse_covariance_matrix, truncation=False,
-                                                        release=release).read()
+                                                        input_correction=True, release=release).read()
     bands_output = []
     if band is None:
         bands_to_process = BANDS

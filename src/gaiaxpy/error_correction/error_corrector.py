@@ -16,30 +16,30 @@ import pandas as pd
 from tqdm import tqdm
 
 from gaiaxpy.core.input_validator import validate_explicit_save_options, validate_overwrite
+from gaiaxpy.core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from gaiaxpy.core.release_resolution import parse_release
 from gaiaxpy.error_correction.metadata import append_error_correction_metadata
-from gaiaxpy.photometric_system.photometric_system import PhotometricSystem
+from gaiaxpy.photometric_system.photometric_system import PhotometricSystem, _system_is_standard
 from ..core.config_dispatcher import ErrorCorrectorDispatcher
 from ..core.generic_functions import _warning, cast_output, extract_systems_from_data
 from ..core.generic_variables import RELEASES, pbar_message, pbar_units, pbar_colour
-from ..core.pandas_compat import CSV_FLOAT_PRECISION_KWARGS
 from ..input_reader.input_reader import InputReader
 from ..output.photometry_data import PhotometryData
 
 
 def apply_error_correction(input_multi_photometry, photometric_system=None, output_path='.',
-                           output_file='output_corrected_photometry', release=RELEASES.dr3,
-                           output_format=None, save_file=True, *, disable_info=False,
-                           overwrite="yes"):
+                           output_file='output_corrected_photometry', release=None, output_format=None,
+                           save_file=True, *, disable_info=False, overwrite="yes"):
     """Apply error correction (see Montegriffo et al., 2022, for more details).
         Infer photometric systems if not specified.
 
     Args:
         input_multi_photometry (pandas.DataFrame): Photometry table containing
             flux-error columns named <system_label>_flux_error_<band>, and the release's
-            Gaia Vega G-magnitude column: DR3_GaiaVega_mag_G. Other columns are retained.
-            Retaining the optional source_id column is recommended so corrected photometry
-            can be matched to Gaia sources.
+            Gaia Vega G-magnitude column: DR3_GaiaVega_mag_G or
+            DR4_GaiaVega_mag_G. Other columns are retained. Retaining the optional
+            source_id column is recommended so corrected photometry can be matched
+            to Gaia sources.
         photometric_system (PhotometricSystem, list or None): PhotometricSystem member or
             list of PhotometricSystem members to consider. None infers system labels from the
             input columns. An explicit selection must also include the release's
@@ -48,10 +48,10 @@ def apply_error_correction(input_multi_photometry, photometric_system=None, outp
             defaults to the current directory. Missing directories are created.
         output_file (str): Output filename stem without an extension. Defaults
             to 'output_corrected_photometry'.
-        release (str or None): Gaia release. Defaults to 'dr3', the only
-            supported release. The corrector does not infer the release
-            from input photometry or existing output metadata.
-        output_format (str or None): 'csv', 'ecsv', 'fits' or 'xml'
+        release (str): Gaia release, 'dr3' or 'dr4'. Supply this explicitly;
+            the corrector is selected before input is read, so the None default
+            does not infer it from the table or existing output metadata.
+        output_format (str or None): 'csv', 'ecsv', 'fits', 'parquet' or 'xml'
             (VOTable), ignoring case and an initial dot. None selects CSV.
         overwrite (str): 'yes' or 'y' replaces existing files (default: 'yes').
             'no' or 'n' raises FileExistsError if any output exists. 'ask' prompts
@@ -62,9 +62,6 @@ def apply_error_correction(input_multi_photometry, photometric_system=None, outp
         disable_info (bool): Suppress routine messages and progress bars;
             defaults to False. Missing-table and missing-passband warnings
             remain visible.
-        overwrite (str): 'yes' or 'y' replaces existing files (default: 'yes').
-            'no' or 'n' raises FileExistsError if any output exists. 'ask' prompts
-            once before replacing existing files. Values are case-insensitive.
 
     Returns:
         pandas.DataFrame: Prepared input photometry with supported flux-error
@@ -73,7 +70,7 @@ def apply_error_correction(input_multi_photometry, photometric_system=None, outp
         is not modified.
 
     Raises:
-        ValueError: Required Gaia Vega photometry is missing
+        ValueError: release is omitted, required Gaia Vega photometry is missing
             from the selection, detected system labels disagree with release,
             a magnitude cannot be assigned correction factors, or existing
             metadata is malformed.
@@ -93,6 +90,8 @@ def apply_error_correction(input_multi_photometry, photometric_system=None, outp
     """
     overwrite = validate_overwrite(overwrite)
     release = parse_release(release)
+    if release is None:
+        raise ValueError("The 'release' parameter is required. Set release='dr3' or release='dr4'.")
     corrector = ErrorCorrector(release)
     return corrector.apply_correction(input_multi_photometry, photometric_system=photometric_system,
                                       output_path=output_path, output_file=output_file,
@@ -112,7 +111,7 @@ class ErrorCorrector:
         """Select a Gaia release and its built-in Gaia Vega reference member.
 
         Args:
-            release (str): 'dr3', ignoring case. Must be supplied.
+            release (str): 'dr3' or 'dr4', ignoring case. Must be supplied.
 
         Raises:
             KeyError: release is None.
@@ -121,7 +120,8 @@ class ErrorCorrector:
         Notes:
             Correction tables are read later, when needed.
         """
-        _gaia_system_dict = {RELEASES.dr3: PhotometricSystem.DR3_Gaia_Vega}
+        _gaia_system_dict = {RELEASES.dr3: PhotometricSystem.DR3_Gaia_Vega,
+                             RELEASES.dr4: PhotometricSystem.DR4_Gaia_Vega}
         release = parse_release(release)
         self._release = release
         self._gaia_system = _gaia_system_dict[release]
@@ -173,12 +173,17 @@ class ErrorCorrector:
             list: New list with Gaia Vega appended if it is absent and either
             error_correction is True or any base system name ends in Std. Otherwise,
             return a shallow copy of the original list.
+
+        Notes:
+            The Std check uses the base-name convention, not the presence of a
+            polynomial-standardisation block. This helper does not generate photometry.
         """
-        return [*phot_systems, self._gaia_system] if (requires_gaia_addition and error_correction) else (
-            phot_systems.copy())
+        apply_poly_std = True if any(_system_is_standard(ps.value.name) for ps in phot_systems) else False
+        return [*phot_systems, self._gaia_system] if (requires_gaia_addition and (error_correction or apply_poly_std)) \
+            else (phot_systems.copy())
 
     def get_gaia_full_label(self):
-        """Return the release's Gaia Vega column label, such as DR3_GaiaVega."""
+        """Return the release's Gaia Vega column label, such as DR4_GaiaVega."""
         return self._gaia_system_full_label
 
     def get_gaia_system(self):
@@ -330,7 +335,7 @@ class ErrorCorrector:
             factor_columns (list[str] or None): Table column names, factor_<band>,
                 defining factor-vector order. None derives names from error columns.
             system (str or None): System label used in missing-passband messages.
-            disable_info (bool): Suppress information messages.
+            disable_info (bool): Suppress the message for the expected absence of DR4 Gaia Vega RVS.
 
         Returns:
             pandas.DataFrame: Multiplied flux-error columns in table passband order,
@@ -343,6 +348,11 @@ class ErrorCorrector:
         factor_bands = [column.removeprefix('factor_') for column in factor_columns]
         error_columns_by_band = {column.split('_flux_error_', 1)[1]: column for column in error_df.columns}
         missing_bands = [band for band in error_columns_by_band if band not in factor_bands]
+        if system == 'DR4_GaiaVega' and 'RVS' in missing_bands:
+            missing_bands.remove('RVS')
+            if not disable_info:
+                print('The RVS passband is missing from the DR4_GaiaVega correction table file. '
+                      'The errors associated with this band will not be corrected.')
         if missing_bands:
             ErrorCorrector.warn_missing_band(missing_bands, system)
 
@@ -424,7 +434,8 @@ class ErrorCorrector:
         # The correction can only be applied for the systems present in the config files
         __correctable_systems = self.get_correctable_systems()
         input_multi_photometry, extension, release = InputReader(input_multi_photometry, apply_error_correction,
-                                                                 truncation=False, disable_info=disable_info).read()
+                                                                 truncation=False, input_correction=False,
+                                                                 disable_info=disable_info).read()
         systems_in_data = extract_systems_from_data(input_multi_photometry, release=self.get_release(),
                                                     photometric_system=photometric_system)
         # Gaia may either be present in the input itself (public API behaviour)

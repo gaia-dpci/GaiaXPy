@@ -1,11 +1,3 @@
-# This workflow will upload a Python Package using Twine when a release is created
-# For more information see: https://help.github.com/en/actions/language-and-framework-guides/using-python-with-github-actions#publishing-to-package-registries
-
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
 name: Publish to PyPI (with TestPyPI)
 
 on:
@@ -20,71 +12,70 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.x'
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.x'
 
-    - name: Install dependencies
-      run: |
-        pip install --upgrade pip
-        pip install build twine
-        pip install sphinx sphinx-rtd-theme
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+          python -m pip install sphinx sphinx-rtd-theme
 
-    - name: Extract version from installed package
-      id: pkgver
-      run: |
-        python -m pip install --no-deps .
-        python - << 'EOF'
-        import importlib.metadata as m
-        from pathlib import Path
+      - name: Extract version from installed package
+        id: pkgver
+        run: |
+          python -m pip install --no-deps .
+          python - <<'PYCODE'
+          import importlib.metadata as metadata
+          import os
+          from pathlib import Path
+          import tomllib
 
-        # Infer package name from pyproject
-        import tomllib
-        data = tomllib.loads(Path('pyproject.toml').read_text())
-        pkg_name = data['project']['name']
+          data = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))
+          version = metadata.version(data['project']['name'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'version={version}\n')
+          print(f'Package version: {version}')
+          PYCODE
 
-        version = m.version(pkg_name)
-        print(f"::set-output name=version::{version}")
-        EOF
+      - name: Validate tag matches version
+        if: "!contains(github.ref_name, 'test-')"
+        env:
+          PKG_VERSION: ${{ steps.pkgver.outputs.version }}
+        run: |
+          RAW_TAG="${GITHUB_REF#refs/tags/}"
+          LAST_TOKEN=$(echo "$RAW_TAG" | awk '{print $NF}')
+          NORMALISED_TAG="${LAST_TOKEN#v}"
 
-    - name: Validate tag matches version
-      if: "!contains(github.ref_name, 'test-')"
-      run: |
-        RAW_TAG="${GITHUB_REF#refs/tags/}"
-        PKG_VERSION="${{ steps.pkgver.outputs.version }}"
+          echo "Raw tag:         $RAW_TAG"
+          echo "Last token:      $LAST_TOKEN"
+          echo "Normalised tag:  $NORMALISED_TAG"
+          echo "Package version: $PKG_VERSION"
 
-        # Extract last word from the tag (e.g. from tag 'GaiaXPy v2.1.2' extract 'v2.1.2')
-        LAST_TOKEN=$(echo "$RAW_TAG" | awk '{print $NF}')
+          if [ "$NORMALISED_TAG" != "$PKG_VERSION" ]; then
+            echo "Tag version '$NORMALISED_TAG' does not match package version '$PKG_VERSION'"
+            exit 1
+          fi
+          echo "Tag matches package version"
 
-        # Strip leading 'v' from the version token if present
-        NORMALISED_TAG="${LAST_TOKEN#v}"
+      - name: Build package
+        run: python -m build
 
-        echo "Raw tag:         $RAW_TAG"
-        echo "Last token:      $LAST_TOKEN"
-        echo "Normalised tag:  $NORMALISED_TAG"
-        echo "Package version: $PKG_VERSION"
+      - name: Publish to TestPyPI
+        if: contains(github.ref_name, 'test-')
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          password: ${{ secrets.TEST_PYPI_API_TOKEN }}
 
-        if [ "$NORMALISED_TAG" != "$PKG_VERSION" ]; then
-          echo "Tag version '$NORMALISED_TAG' does not match package version '$PKG_VERSION'"
-          exit 1
-        fi
-        echo "Tag matches package version"
-
-    - name: Build package
-      run: python -m build
-
-    - name: Publish to TestPyPI
-      if: contains(github.ref, 'test')
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        repository-url: https://test.pypi.org/legacy/
-        password: ${{ secrets.TEST_PYPI_API_TOKEN }}
-
-    - name: Publish to PyPI
-      if: "!contains(github.ref_name, 'test-')"
-      uses: pypa/gh-action-pypi-publish@release/v1
-      with:
-        password: ${{ secrets.PYPI_API_TOKEN }}
+      - name: Publish to PyPI
+        if: "!contains(github.ref_name, 'test-')"
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}

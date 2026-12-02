@@ -36,7 +36,7 @@ jobs:
     - name: Extract version from installed package
       id: pkgver
       run: |
-        pip install .
+        python -m pip install --no-deps .
         python - << 'EOF'
         import importlib.metadata as m
         from pathlib import Path

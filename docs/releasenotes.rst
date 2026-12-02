@@ -3,6 +3,37 @@ Release notes
 
 .. _releasenotes:
 
+Version 3.0.0
+-------------
+Released on 2026/12/02.
+
+This major release introduces support for Gaia Data Release 4 (DR4), extending the existing calibration, conversion and synthetic photometry generation functionality to DR4 data. It also introduces two new areas of functionality exclusively available for DR4: simulation of BP/RP spectra and processing of epoch BP/RP spectra.
+
+GaiaXPy 3.0.0 supports both Gaia DR3 and DR4. GaiaXPy 2.2.0 remains the last DR3-only version.
+
+**New functionality**
+
+* Added support for DR4 mean BP/RP spectra in the calibrator, converter and synthetic photometry generator, while retaining support for DR3 spectra.
+* Added functionality for processing DR4 epoch BP/RP spectra using the corresponding instrument calibrations.
+* Added functionality to simulate DR4 XP mean spectra.
+* Added support for selecting different sets of inverse bases (basic, smooth and value-added) when calibrating DR4 BP/RP spectra.
+* Added value-added variants of the Pristine CaHK, SDSS and Stromgren photometric systems for DR4. These are available as separate photometric-system identifiers.
+* Added support for loading multiple versions of the same user-defined photometric system simultaneously, which previously raised an error. Users can now use a YAML configuration file to specify which photometric systems and versions to load for each Gaia data release.
+* Added support for Parquet files.
+* Added automatic detection of the Gaia data release from input files and DataFrames.
+* Added DR4 dispersion relation for converting between wavelength and pseudo-wavelength coordinates.
+
+**Improvements**
+
+* Extended processing provenance metadata to include the new DR4 functionality.
+* Improved the discovery and management of additional photometric systems across data releases and configuration versions.
+* Updated numerical dependencies and improved compatibility with newer versions of the supported Python libraries.
+
+**Breaking changes**
+
+* The release argument is now mandatory when retrieving data from the Gaia Archive through GaiaXPy, as the target Gaia data release must be explicitly specified.
+* The functions `wl_to_pwl()` and `pwl_to_wl()` no longer extrapolate beyond the tabulated dispersion domain. A `ValueError` is raised when an input coordinate falls outside this domain.
+
 Version 2.2.0
 -------------
 Released on 2026/11/19.

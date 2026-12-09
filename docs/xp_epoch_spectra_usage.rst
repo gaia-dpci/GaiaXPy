@@ -113,5 +113,4 @@ requests an alternative calibration; other missing calibrations raise an error.
 GaiaXPy also provides ``LinearSourceModel``, ``EpochScaledBasesModel`` and
 ``SourceUpdate`` for fitting source models built from basis functions. See the
 :doc:`API reference <gaiaxpy.xp_epoch_spectra>` for details of these classes and
-the functions above. See also the
-`GaiaXPy tutorials <https://gaia-dpci.github.io/GaiaXPy-website/tutorials.html>`_.
+the functions above.

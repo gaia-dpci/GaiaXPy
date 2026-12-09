@@ -10,6 +10,25 @@ For example, a variable-star analysis can fit some parameters across all epochs
 and allow others to vary between observations. The model and fitting method are
 chosen by the analysis.
 
+.. warning::
+
+    **Working with XP epoch spectra requires an external instrument calibration
+    library**, which is **not** distributed with GaiaXPy. This file is required to
+    evaluate the instrument-response matrices, but not to load the epoch spectra.
+
+    See the :doc:`FAQs <faqs>` for information on how to obtain the calibration
+    library, and the
+    `epoch spectra tutorial <https://gaia-dpci.github.io/GaiaXPy-website/tutorials/current/epoch-spectra-tutorial.html>`_
+    for an example of how to download it programmatically.
+
+    Once the calibration file has been obtained, it can be loaded as follows:
+
+    .. code-block:: python
+
+        from gaiaxpy.xp_epoch_spectra import load_calibration_libraries
+
+        calibrations = load_calibration_libraries('path/to/calibrations.h5')
+
 Inputs
 ------
 

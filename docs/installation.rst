@@ -1,31 +1,17 @@
 Installation
 ============
 
+GaiaXPy is available through **PyPI** and **conda-forge**. Use a Python version supported by the release you are installing.
+Both pip and Conda check the declared Python requirements.
+
+Installations from PyPI and conda-forge provide public releases of GaiaXPy. For development or pre-release
+functionality, use the source checkout supplied for that version.
+
 ---------
 From PyPI
 ---------
 
-GaiaXPy is available through PyPI. Use a Python version supported by the release you are installing; pip checks the declared Python requirement.
-
-The PyPI command installs the public release. For development or pre-release functionality, use the source checkout supplied for that version.
-
-To install the package, first ensure that the version of pip you are using is the one associated with Python 3 on your machine.
-
-You can check this by running:
-
-.. role:: bash(code)
-   :language: bash
-
-.. code-block:: sh
-
-    python -m pip --version
-
-Use ``python3`` instead of ``python`` if that is the command for your chosen Python installation. The output identifies the Python version associated with pip.
-
 To install GaiaXPy from PyPI, simply run:
-
-.. role:: bash(code)
-   :language: bash
 
 .. code-block:: sh
 
@@ -36,6 +22,27 @@ Or optionally:
 .. code-block:: sh
 
     python -m pip install GaiaXPy
+
+Use ``python3`` instead of ``python`` if that is the command for your chosen Python installation.
+
+----------
+From Conda
+----------
+
+GaiaXPy is also available through the conda-forge channel.
+
+To install GaiaXPy in your current Conda environment, run:
+
+.. code-block:: sh
+
+    conda install -c conda-forge gaiaxpy
+
+Alternatively, you can create a new Conda environment with GaiaXPy and its dependencies installed:
+
+.. code-block:: sh
+
+    conda create -n gaiaxpy -c conda-forge gaiaxpy
+    conda activate gaiaxpy
 
 -----------
 From source

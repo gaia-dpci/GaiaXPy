@@ -6,9 +6,10 @@ bases. The ensemble supplies mean coefficients and their covariance. The
 final table includes coefficient errors, correlations and provenance metadata.
 """
 from pathlib import Path
-from typing import Union, Optional
+from typing import Union, Optional, Any
 
 import numpy as np
+from numpy import dtype, ndarray
 
 from gaiaxpy.core.config_dispatcher import SimulatorDispatcher
 from gaiaxpy.core.custom_errors import InvalidBandError
@@ -36,7 +37,8 @@ from gaiaxpy.spectrum.spectral_energy_distribution import SpectralEnergyDistribu
 def simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampling: 'np.ndarray',
              band: Optional[str] = None,
              output_path: Union[Path, str] = '.', output_file: str = 'simulator_output', output_format: str = None,
-             save_file: bool = True, release: str = RELEASES.dr4, *, disable_info: bool = False, overwrite="yes"):
+             save_file: bool = True, release: str = RELEASES.dr4, *, apply_coefficient_correction: bool = True,
+             disable_info: bool = False, overwrite="yes"):
     """Simulate DR4 BP/RP coefficients from sampled energy-flux spectra.
 
     Each input spectrum is evaluated with an ensemble of instrument models.
@@ -79,6 +81,13 @@ def simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampli
             True. False returns the same calculated results without writing.
         release (str): Gaia release to simulate. Only 'dr4' is supported, which
             is also the default.
+        apply_coefficient_correction (bool): Whether to subtract the coefficient
+            corrections from the simulated XP coefficients, consistently with the
+            corrections applied by :func:`~gaiaxpy.calibrator.calibrator.calibrate`,
+            :func:`~gaiaxpy.converter.converter.convert` and
+            :func:`~gaiaxpy.generator.generator.generate` in the opposite direction.
+            If False, the simulated coefficients are returned without this adjustment.
+            Defaults to True.
         disable_info (bool): Suppress routine reading, progress and saving
             messages. Defaults to False; warnings and errors remain visible.
 
@@ -103,7 +112,7 @@ def simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampli
         FileNotFoundError: An input or required configuration file is missing.
 
     Notes:
-        Before returning or saving, GaiaXPy subtracts the bundled DR4 coefficient
+        By default, before returning or saving, GaiaXPy subtracts the bundled DR4 coefficient
         correction. This approximates the inverse of InputReader's correction,
         with at most one retry if the estimated magnitude changes correction
         bin. The two operations may not cancel exactly near bin boundaries.
@@ -112,14 +121,16 @@ def simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampli
     overwrite = validate_overwrite(overwrite)
     return _simulate(input_object, sampling, band=band, output_path=output_path, output_file=output_file,
                      output_format=output_format, save_file=save_file, release=release,
-                     disable_info=disable_info, overwrite=overwrite)
+                     disable_info=disable_info, overwrite=overwrite,
+                     apply_coefficient_correction=apply_coefficient_correction)
 
 
 def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampling: 'np.ndarray',
               input_model: Optional[Union[Path, str]] = None,
               band: Optional[str] = None, output_path: Union[Path, str] = '.', output_file: str = 'simulator_output',
               output_format: Optional[str] = None, save_file: bool = True, release: str = RELEASES.dr4,
-              parallel: bool = True, disable_info: bool = False, overwrite="yes"):
+              parallel: bool = True, disable_info: bool = False, overwrite="yes",
+              apply_coefficient_correction: bool = True):
     """Run the simulator with optional model and execution overrides.
 
     Args:
@@ -139,6 +150,8 @@ def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampl
         release (str): Requested release. Only 'dr4' is supported.
         parallel (bool): Evaluate ensemble members through joblib when True,
             or sequentially when False. Defaults to True.
+        apply_coefficient_correction (bool): Subtract the bundled correction,
+            as in :func:`~gaiaxpy.simulator.simulator.simulate`.
         disable_info (bool): Suppress routine messages and progress bars.
 
     Returns:
@@ -149,17 +162,8 @@ def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampl
         ValueError: An explicit band disagrees with input_model. Validation,
             reading, calculation and saving errors follow simulate.
     """
-    overwrite = validate_overwrite(overwrite)
-    band = parse_band(band) if band else band
-    if band is not None and band not in list(BANDS):
-        raise InvalidBandError(band)
-
-    release = parse_release(release)
-    if release != RELEASES.dr4:
-        raise ValueError('The simulator tool is only implemented for DR4 data')
-
-    validate_simulator_sampling(sampling)
-    validate_explicit_save_options(save_file, output_file, output_format)
+    band, overwrite, release = validate_simulate_params(apply_coefficient_correction, band, output_file, output_format,
+                                                        overwrite, release, sampling, save_file)
 
     input_data, extension, release = InputReader(input_object, _simulate, truncation=False, input_correction=False,
                                                  release=release, disable_info=disable_info).read()
@@ -236,14 +240,40 @@ def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampl
     output_df = output_df[output_columns]
 
     applied_correction_files = []
-    output_df = anti_correct_data(output_df, applied_files=applied_correction_files)
+    if apply_coefficient_correction:
+        output_df = anti_correct_data(output_df, applied_files=applied_correction_files)
     output_df = cast_output(output_df)
 
     output_df.attrs[OUTPUT_METADATA_KEY] = build_simulator_metadata(
-        release, config_files, models, processed_bands, applied_correction_files)
+        release, config_files, models, processed_bands, applied_correction_files,
+        apply_coefficient_correction=apply_coefficient_correction)
 
     output_data = ContinuousSpectraData(output_df)
     output_data.save(save_file=save_file, output_path=output_path, output_file=output_file, output_format=output_format,
                      extension=extension, disable_info=disable_info, overwrite=overwrite)
 
     return output_df, sampling
+
+
+def validate_simulate_params(apply_coefficient_correction: bool, band: str | None, output_file: str,
+                             output_format: str | None, overwrite: str, release: str,
+                             sampling: ndarray[tuple[Any, ...], dtype[Any]], save_file: bool) ->tuple[
+    None | str | list | Any, str | list | None | Any, str]:
+    overwrite = validate_overwrite(overwrite)
+    if not isinstance(apply_coefficient_correction, bool):
+        raise TypeError("The value of 'apply_coefficient_correction' must be a boolean")
+    band = parse_band(band) if band else band
+    if band is not None and band not in list(BANDS):
+        raise InvalidBandError(band)
+
+    release = parse_release(release)
+    if release != RELEASES.dr4:
+        raise ValueError('The simulator tool is only implemented for DR4 data')
+
+    validate_simulator_sampling(sampling)
+    validate_explicit_save_options(save_file, output_file, output_format)
+
+    if not isinstance(apply_coefficient_correction, bool):
+        raise TypeError(f'apply_coefficient_correction should be a bool, not '
+                        f'{type(apply_coefficient_correction).__name__}.')
+    return band, overwrite, release

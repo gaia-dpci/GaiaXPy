@@ -173,11 +173,12 @@ def test_metadata_is_independent_between_calls(small_config):
 @pytest.mark.parametrize('frame', [pd.DataFrame(), pd.DataFrame({f'{BANDS.bp}_coefficients': [np.nan]}),
                                    pd.DataFrame({'source_id': [1]})])
 def test_no_arrays_do_not_record_an_applied_correction(frame):
+    release = RELEASES.dr4
     files = []
     anti_correct_data(frame, applied_files=files)
     assert files == []
-    config = SimulatorDispatcher().build(RELEASES.dr4)
-    metadata = build_simulator_metadata(RELEASES.dr4, config, [models_dict[BANDS.bp][3]], [BANDS.bp], files)
+    config = SimulatorDispatcher().build(release)
+    metadata = build_simulator_metadata(release, config, [models_dict[BANDS.bp][3]], [BANDS.bp], files)
     assert metadata['output_correction']['status'] == 'not_applied'
     assert metadata['output_correction']['files'] == []
 
@@ -187,3 +188,13 @@ def test_failed_anti_correction_is_not_recorded():
     with pytest.raises(ValueError, match='cannot be nan'):
         anti_correct_data(pd.DataFrame({f'{BANDS.bp}_coefficients': [np.array([np.nan])]}), applied_files=files)
     assert files == []
+
+
+def test_disabled_output_correction_metadata():
+    config = SimulatorDispatcher().build(RELEASES.dr4)
+    metadata = build_simulator_metadata(RELEASES.dr4, config, [models_dict[BANDS.bp][3]], [BANDS.bp], [],
+                                        apply_coefficient_correction=False)
+    correction = metadata['output_correction']
+    assert correction['status'] == 'not_applied'
+    assert correction['files'] == []
+    assert correction['reason'] == 'Disabled by the user.'

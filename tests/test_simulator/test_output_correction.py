@@ -10,7 +10,7 @@ from gaiaxpy.core.satellite import BANDS
 from gaiaxpy.input_reader.input_correction import prepare_corrections
 from gaiaxpy.simulator.data import SimulatedSpectrum
 from gaiaxpy.simulator.instrument.xp_engine import XpEngine
-from gaiaxpy.simulator.simulator import _simulate
+from gaiaxpy.simulator.simulator import simulate
 
 
 def test_instrument_engine_has_no_additive_bias():
@@ -23,7 +23,10 @@ def test_instrument_engine_has_no_additive_bias():
 
 
 @pytest.mark.parametrize('band', [BANDS.bp, BANDS.rp, None], ids=[f'{BANDS.bp}-only', f'{BANDS.rp}-only', 'both'])
-def test_simulator_anti_corrects_final_coefficients_before_returning_and_saving(mocker, tmp_path, band):
+@pytest.mark.parametrize('correction_kwargs', [{}, {'apply_coefficient_correction': False}],
+                         ids=['default', 'disabled'])
+def test_simulator_anti_corrects_final_coefficients_before_returning_and_saving(mocker, tmp_path, band,
+                                                                              correction_kwargs):
     sampling = np.array([310., 311., 312.])
     config = {'basis_config': 'basis', 'ext_bases': 'bases', 'model': {BANDS.bp: f'{BANDS.bp}-model',
                                                                        BANDS.rp: f'{BANDS.rp}-model'}}
@@ -50,8 +53,9 @@ def test_simulator_anti_corrects_final_coefficients_before_returning_and_saving(
     mocker.patch('gaiaxpy.input_reader.input_correction.prepare_corrections',
                  return_value=prepare_corrections(pd.DataFrame(rows)))
 
-    result, returned_sampling = _simulate('unused.csv', sampling, band=band, output_path=tmp_path,
-                                          output_file='corrected', output_format='csv', parallel=False)
+    result, returned_sampling = simulate('unused.csv', sampling, band=band, output_path=tmp_path,
+                                         output_file='corrected', output_format='csv', **correction_kwargs)
+    corrected = correction_kwargs.get('apply_coefficient_correction', True)
     assert list(result.source_id) == [42, 7]
     np.testing.assert_array_equal(returned_sampling, sampling)
     expected_bands = BANDS if band is None else (band,)
@@ -61,8 +65,8 @@ def test_simulator_anti_corrects_final_coefficients_before_returning_and_saving(
     assert list(saved.source_id) == [42, 7]
     for xp in expected_bands:
         column = f'{xp}_coefficients'
-        np.testing.assert_array_equal(result[column].iloc[0], [9.5, 95.])
-        np.testing.assert_array_equal(result[column].iloc[1], [21., 39.])
+        np.testing.assert_array_equal(result[column].iloc[0], [9.5, 95.] if corrected else [10.5, 100.])
+        np.testing.assert_array_equal(result[column].iloc[1], [21., 39.] if corrected else [25., 50.])
         for i in range(2):
             np.testing.assert_array_equal(saved[column].iloc[i], result[column].iloc[i])
             np.testing.assert_array_equal(result[f'{xp}_coefficient_errors'].iloc[i], [3., 4.])
@@ -91,3 +95,10 @@ def test_reference_comparison_subtracts_once_and_preserves_reference(mocker, ban
     np.testing.assert_array_equal(expected[f'{band}_coefficients'].iloc[1], [9.5, 95.])
     np.testing.assert_array_equal(reference[f'{band}_coefficients'].iloc[0], [15., 100.])
     np.testing.assert_array_equal(reference[f'{band}_coefficients'].iloc[1], [10.5, 100.])
+
+
+@pytest.mark.parametrize('invalid_value', ['True', 'False', 0, 1, None])
+def test_invalid_apply_coefficient_correction(invalid_value):
+    with pytest.raises(TypeError, match="The value of 'apply_coefficient_correction' must be a boolean"):
+        simulate(None, np.linspace(330, 1050, 721),
+                 apply_coefficient_correction=invalid_value, save_file=False)

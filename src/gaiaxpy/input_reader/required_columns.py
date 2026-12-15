@@ -122,6 +122,7 @@ _READER_FUNCTIONS = {
 _CUSTOM_COLUMN_FUNCTIONS = {'evaluate_design', 'plot_spectra', 'apply_error_correction'}
 _NON_TABULAR_FUNCTIONS = {
     'get_chi2': 'Accepts a matrix and residual array.',
+    'compute_k_basis': 'Accepts a wavelength sampling grid.',
     'pwl_to_wl': 'Accepts pseudo-wavelength values and a band.',
     'wl_to_pwl': 'Accepts wavelength values and a band.',
     'pwl_range': 'Accepts a band and release.',

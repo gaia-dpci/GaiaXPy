@@ -257,7 +257,7 @@ def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampl
 
 def validate_simulate_params(apply_coefficient_correction: bool, band: str | None, output_file: str,
                              output_format: str | None, overwrite: str, release: str,
-                             sampling: ndarray[tuple[Any, ...], dtype[Any]], save_file: bool) ->tuple[
+                             sampling: ndarray[tuple[Any, ...], dtype[Any]], save_file: bool) -> tuple[
     None | str | list | Any, str | list | None | Any, str]:
     overwrite = validate_overwrite(overwrite)
     if not isinstance(apply_coefficient_correction, bool):

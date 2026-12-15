@@ -82,15 +82,15 @@ def test_archive_client_uses_public_server_anonymously_without_credentials(relea
     astroquery_mock.return_value = gaia_client(tap=False, data=False)
     client = reader(release)._get_archive_client()
     astroquery_mock.assert_called_once_with(gaia_tap_server='https://gea.esac.esa.int/',
-                                          gaia_data_server='https://gea.esac.esa.int/',
-                                          show_server_messages=False)
+                                            gaia_data_server='https://gea.esac.esa.int/',
+                                            show_server_messages=False)
     can_prompt.assert_not_called()
     client.login.assert_not_called()
 
 
 @pytest.mark.parametrize('release', [RELEASES.dr3, RELEASES.dr4])
 def test_noninteractive_missing_password_raises_actionable_error_before_client_creation(release, no_prompt,
-                                                                                         astroquery_mock):
+                                                                                        astroquery_mock):
     with pytest.raises(ArchiveAuthenticationError, match='Interactive login is unavailable') as error:
         reader(release, user='provided-user')._get_archive_client()
     assert 'credentials_file=' in str(error.value)

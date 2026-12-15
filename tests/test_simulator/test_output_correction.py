@@ -26,7 +26,7 @@ def test_instrument_engine_has_no_additive_bias():
 @pytest.mark.parametrize('correction_kwargs', [{}, {'apply_coefficient_correction': False}],
                          ids=['default', 'disabled'])
 def test_simulator_anti_corrects_final_coefficients_before_returning_and_saving(mocker, tmp_path, band,
-                                                                              correction_kwargs):
+                                                                                correction_kwargs):
     sampling = np.array([310., 311., 312.])
     config = {'basis_config': 'basis', 'ext_bases': 'bases', 'model': {BANDS.bp: f'{BANDS.bp}-model',
                                                                        BANDS.rp: f'{BANDS.rp}-model'}}

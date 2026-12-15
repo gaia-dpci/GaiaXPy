@@ -261,7 +261,7 @@ def validate_simulate_params(apply_coefficient_correction: bool, band: str | Non
     None | str | list | Any, str | list | None | Any, str]:
     overwrite = validate_overwrite(overwrite)
     if not isinstance(apply_coefficient_correction, bool):
-        raise TypeError("The value of 'apply_coefficient_correction' must be a boolean")
+        raise TypeError(f"The value of 'apply_coefficient_correction' must be a boolean, but is {type(apply_coefficient_correction).__name__}")
     band = parse_band(band) if band else band
     if band is not None and band not in list(BANDS):
         raise InvalidBandError(band)
@@ -273,7 +273,4 @@ def validate_simulate_params(apply_coefficient_correction: bool, band: str | Non
     validate_simulator_sampling(sampling)
     validate_explicit_save_options(save_file, output_file, output_format)
 
-    if not isinstance(apply_coefficient_correction, bool):
-        raise TypeError(f'apply_coefficient_correction should be a bool, not '
-                        f'{type(apply_coefficient_correction).__name__}.')
     return band, overwrite, release

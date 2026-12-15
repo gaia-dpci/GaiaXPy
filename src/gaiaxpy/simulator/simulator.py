@@ -17,6 +17,7 @@ from gaiaxpy.core.generic_functions import (cast_output, lower_correlation_from_
                                             validate_simulator_sampling)
 from gaiaxpy.core.generic_variables import RELEASES
 from gaiaxpy.core.input_validator import validate_explicit_save_options, validate_overwrite
+from gaiaxpy.core.nature import HC
 from gaiaxpy.core.output_metadata import OUTPUT_METADATA_KEY
 from gaiaxpy.core.release_resolution import parse_release
 from gaiaxpy.core.satellite import BANDS
@@ -29,6 +30,7 @@ from gaiaxpy.simulator.miog_engine import MiogEngine
 from gaiaxpy.simulator.model import InstrumentModel
 from gaiaxpy.simulator.sample_density import SampleDensity
 from gaiaxpy.simulator.util.basis_function_util import BasisFunctionUtil
+from gaiaxpy.simulator.util.flux_rebinner import FluxRebinner
 from gaiaxpy.simulator.util.utils import read_yaml
 from gaiaxpy.simulator.wavelength_density import WavelengthDensity
 from gaiaxpy.spectrum.spectral_energy_distribution import SpectralEnergyDistribution
@@ -123,6 +125,64 @@ def simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampli
                      output_format=output_format, save_file=save_file, release=release,
                      disable_info=disable_info, overwrite=overwrite,
                      apply_coefficient_correction=apply_coefficient_correction)
+
+
+def compute_k_basis(sampling: np.ndarray, band: Optional[str] = None, release: str = RELEASES.dr4, *,
+                    return_ensemble: bool = False, disable_info: bool = False):
+    """Compute the linear mapping from sampled energy flux to DR4 XP coefficients.
+
+    Args:
+        sampling (numpy.ndarray): Input wavelengths in nm, as in
+            :func:`~gaiaxpy.simulator.simulator.simulate`.
+        band (str or None): 'bp' or 'rp', ignoring case; None selects both.
+        release (str): Gaia release. Only 'dr4' is supported.
+        return_ensemble (bool): Return individual model matrices instead of their mean.
+            Defaults to False.
+        disable_info (bool): Suppress model evaluation progress bars.
+
+    Returns:
+        dict[str, numpy.ndarray]: Matrices indexed by lower-case band. Each mean
+        matrix has shape (n_coefficients, n_samples). With return_ensemble=True,
+        the shape is (n_models, n_coefficients, n_samples), in distinct model order.
+        Multiplication by an energy-flux vector (W nm^-1 m^-2) yields XP coefficients.
+
+    Notes:
+        The matrices reproduce simulate with apply_coefficient_correction=False,
+        up to floating-point rounding. The magnitude-dependent additive correction
+        is not part of this linear mapping.
+    """
+    band, release = validate_k_basis_params(band, release, return_ensemble, sampling)
+    config_files = SimulatorDispatcher().build(release)
+    basis_util = BasisFunctionUtil(config_files['basis_config'])
+    bases = read_yaml(config_files['ext_bases'], key='extlsf')
+    result = {}
+    for selected_band in (BANDS if band is None else (band,)):
+        model = InstrumentModel(config_files['model'][selected_band])
+        model_sampling, xp_design = basis_util.get_configuration(model.band, SampleDensity.HALFPIX)
+        wavelength = getattr(WavelengthDensity, f'{model.band}_WAVE').get_wavelength()
+        engine = MiogEngine(model, bases, xp_design, (model_sampling, wavelength), False,
+                            disable_info=disable_info)
+        projection = engine.get_projection_matrix(model.band, return_ensemble)
+        rebinning = FluxRebinner(wavelength).compute_rebinning_matrix(sampling)
+        # Sparse multiplication acts on the final wavelength axis of each matrix.
+        shape = projection.shape[:-1] + (sampling.size,)
+        mapped = (rebinning.T @ projection.reshape(-1, wavelength.size).T).T.reshape(shape)
+        result[str(selected_band).lower()] = mapped * (sampling / HC)
+    return result
+
+
+def validate_k_basis_params(band: str | None, release: str, return_ensemble: bool,
+                            sampling: ndarray[tuple[Any, ...], dtype[Any]]) -> tuple[None | str | list, str]:
+    validate_simulator_sampling(sampling)
+    band = parse_band(band) if band else band
+    if band is not None and band not in list(BANDS):
+        raise InvalidBandError(band)
+    release = parse_release(release)
+    if release != RELEASES.dr4:
+        raise ValueError('The simulator tool is only implemented for DR4 data')
+    if not isinstance(return_ensemble, bool):
+        raise TypeError("The value of 'return_ensemble' must be a boolean.")
+    return band, release
 
 
 def _simulate(input_object: Union[Path, 'pd.DataFrame', 'pd.Series', str], sampling: 'np.ndarray',

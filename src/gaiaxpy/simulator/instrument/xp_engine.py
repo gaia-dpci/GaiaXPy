@@ -64,6 +64,10 @@ class XpEngine:
         """
         return self.d_inv @ (self.kern @ x)
 
+    def get_projection_matrix(self):
+        """Return the coefficient operator on the instrument photon-flux grid."""
+        return self.d_inv @ self.kern
+
     def set_kernel(self):
         """Combine the current LSF and response into the instrument kernel.
 

@@ -35,6 +35,23 @@ class MiogEngine:
         self.parallel = parallel
         self.disable_info = disable_info
 
+    def get_projection_matrix(self, band, return_ensemble=False):
+        """Return the mean or individual photon-flux projection matrices."""
+        matrices = []
+        total = None
+        for params in tqdm(self.parameters, desc=f"Evaluating {str(band).lower()} models",
+                           colour=pbar_colour, disable=self.disable_info):
+            matrix = self.engine.set_parameters(params).get_projection_matrix()
+            if return_ensemble:
+                matrices.append(matrix)
+            elif total is None:
+                total = matrix
+            else:
+                total += matrix
+        if not self.parameters:
+            raise ValueError('The instrument ensemble contains no parameter sets.')
+        return np.stack(matrices) if return_ensemble else total / len(self.parameters)
+
     def internal_apply(self, data, band):
         """Select parallel or sequential ensemble evaluation.
 

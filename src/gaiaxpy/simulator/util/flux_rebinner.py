@@ -82,3 +82,36 @@ class FluxRebinner:
                 areas.append(area / (hi - lo))  # Normalize by bin width
 
         return np.array(areas)
+
+    def compute_rebinning_matrix(self, wavelength):
+        """Return the sparse linear operator equivalent to :meth:`apply`.
+
+        Columns correspond to input wavelengths and rows to target bins.
+        Interpolation outside the input range is zero, exactly as in apply.
+        """
+        from scipy.sparse import csr_matrix
+
+        wavelength = np.asarray(wavelength)
+        points = np.unique(np.concatenate((wavelength, self.w_lo, self.w_hi)))
+        rows, cols, values = [], [], []
+        for row, (lo, hi) in enumerate(zip(self.w_lo, self.w_hi)):
+            x = points[np.searchsorted(points, lo):np.searchsorted(points, hi, side='right')]
+            dx = np.diff(x) / (2 * (hi - lo))
+            weights = np.zeros(len(x))
+            weights[:-1] += dx
+            weights[1:] += dx
+            for position, weight in zip(x, weights):
+                if position < wavelength[0] or position > wavelength[-1]:
+                    continue
+                right = np.searchsorted(wavelength, position)
+                if wavelength[right] == position:
+                    rows.append(row)
+                    cols.append(right)
+                    values.append(weight)
+                else:
+                    left = right - 1
+                    fraction = (position - wavelength[left]) / (wavelength[right] - wavelength[left])
+                    rows.extend((row, row))
+                    cols.extend((left, right))
+                    values.extend((weight * (1 - fraction), weight * fraction))
+        return csr_matrix((values, (rows, cols)), shape=(len(self.wavelength), len(wavelength)))

@@ -11,6 +11,7 @@ __all__ = [
     "convert",
     "generate",
     "simulate",
+    "compute_k_basis",
     "plot_spectra",
     "apply_error_correction",
     "PhotometricSystem",
@@ -62,6 +63,10 @@ def __getattr__(name):
     if name == "simulate":
         from .simulator.simulator import simulate
         return simulate
+
+    if name == "compute_k_basis":
+        from .simulator.simulator import compute_k_basis
+        return compute_k_basis
 
     if name == "plot_spectra":
         from .plotter.plot_spectra import plot_spectra
